@@ -1,0 +1,115 @@
+{
+  "user_profile": {
+    "location": "Latifabad, Hyderabad, Sindh, Pakistan",
+    "timezone": "Asia/Karachi",
+    "device": "Google Pixel 6 Pro",
+    "sleep_target_pkt": "23:30",
+    "sleep_hard_cutoff_pkt": "00:00",
+    "wake_time_pkt": "04:30",
+    "midday_nap_minutes": 55
+  },
+  "prayer_anchors": {
+    "aladhan_params": {
+      "city": "Hyderabad",
+      "country": "Pakistan",
+      "method": 1,
+      "school": 1
+    },
+    "jamaat_defaults_winter_pkt": {
+      "fajr": "06:35",
+      "zuhr_uni_mon_thu": "13:30",
+      "zuhr_home_fri_sun": "14:00",
+      "asr": "16:30",
+      "maghrib": "17:40",
+      "isha": "19:30"
+    },
+    "silent_buffer_before_min": 10,
+    "silent_buffer_after_min": 15
+  },
+  "load_shedding_pkt": {
+    "standard_off_windows": [
+      { "start": "05:45", "end": "07:45", "hours": 2 },
+      { "start": "09:45", "end": "11:45", "hours": 2 },
+      { "start": "13:45", "end": "15:45", "hours": 2 },
+      { "start": "17:45", "end": "23:45", "hours": 6 }
+    ],
+    "friday_evening_override_off": [
+      { "start": "17:45", "end": "19:45", "hours": 2 },
+      { "start": "21:45", "end": "23:45", "hours": 2 }
+    ],
+    "critical_charge_alerts_pkt": ["15:45", "23:50"],
+    "backup_hardware": {
+      "laptop_battery": true,
+      "backup_wifi": true,
+      "late_evening_drain_risk_after_pkt": "21:30"
+    }
+  },
+  "fixed_commitments": {
+    "university": {
+      "days": ["Mon", "Tue", "Wed", "Thu"],
+      "window_pkt": "07:30-15:40",
+      "study_load": "minimal_done_on_campus"
+    },
+    "tuition": {
+      "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+      "window_pkt": "17:00-18:30",
+      "includes_maghrib_break_pkt": "17:40",
+      "spare_micro_pockets": true
+    }
+  },
+  "daily_mandatory_quotas": {
+    "snap_lenses": {
+      "priority": 1,
+      "target": 20,
+      "unit": "lenses_published",
+      "accounts": 2,
+      "primary_publish_window_pkt": "05:00-06:25",
+      "holiday_overflow_pkt": "07:00-07:45",
+      "project_creation_window_pkt": "21:55-23:15",
+      "us_timezone_fallback": "midnight_only_if_morning_blocked"
+    },
+    "email_outreach": {
+      "priority": 1,
+      "target": 60,
+      "unit": "emails_sent",
+      "mode": "one_tap_morning_ai_trigger",
+      "trigger_window_pkt": "04:45-07:20"
+    },
+    "dm_outreach": {
+      "priority": 1,
+      "target_min": 15,
+      "target_max": 20,
+      "unit": "personalized_dms",
+      "primary_window_pkt": "20:00-21:30",
+      "phone_only_compatible": true
+    },
+    "personal_branding": {
+      "priority": 2,
+      "target": 1,
+      "unit": "post_per_platform",
+      "platforms": ["LinkedIn", "Facebook", "Instagram", "Threads"],
+      "primary_window_pkt": "18:35-19:20",
+      "uses_existing_competitor_backend": true
+    }
+  },
+  "weekend_deep_tracks": {
+    "days": ["Fri", "Sat", "Sun"],
+    "mvp_build": {
+      "days": ["Fri", "Sat"],
+      "primary_window_pkt": "08:30-11:30"
+    },
+    "agentic_ai_course": {
+      "days": ["Sun"],
+      "primary_window_pkt": "08:30-11:30",
+      "offline_power_outage_fallback": true
+    }
+  },
+  "anti_distraction_rules": {
+    "default_lock_mode": "hybrid",
+    "soft_friction_all_day": true,
+    "hard_lock_during_execution_blocks": true,
+    "emergency_unlock_questions": 5,
+    "emergency_min_reflection_seconds": 45,
+    "offline_failsafe_countdown_seconds": 180
+  }
+}
