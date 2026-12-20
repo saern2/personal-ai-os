@@ -34,7 +34,7 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
 
     val reports = c.store.reports.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val blockedApps = c.db.blockedAppDao().observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val unlockLogs = c.db.unlockLogDao().observeRecent(10).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val shieldEnabled = c.prefs.shieldEnabled
 
     /** Key of the action in flight (disables its button), or null. */
     private val _busy = MutableStateFlow<String?>(null)
@@ -60,14 +60,14 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private fun describe(e: Throwable): String = when (e) {
-        is NotConfiguredException -> e.message ?: "n8n is not configured."
+        is NotConfiguredException -> "Add your server address in AI & Server Setup first."
         is HttpException -> when (e.code()) {
-            401, 403 -> "n8n rejected the bearer token (HTTP ${e.code()})."
-            404 -> "n8n has no such webhook yet (HTTP 404)."
-            else -> "n8n answered HTTP ${e.code()}."
+            401, 403 -> "Your server did not accept the access key."
+            404 -> "Your server is not set up for this yet."
+            else -> "Your server had a problem (code ${e.code()})."
         }
-        is IOException -> "Cannot reach n8n. Check the connection or the power."
-        else -> "Unexpected reply from n8n (${e.javaClass.simpleName})."
+        is IOException -> "Cannot reach your server. Check the connection or the power."
+        else -> "Your server sent something unexpected."
     }
 
     private fun run(key: String, block: suspend () -> Unit) {
@@ -95,14 +95,14 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun launchOutreach() = run("outreach") {
         c.store.triggerOutreach().fold(
-            { say(if (it.started) "Outreach started · run ${it.runId}" else "n8n did not start the outreach run.") },
+            { say(if (it.started) "Emails are on their way." else "Your server did not start the emails.") },
             { say(describe(it)) },
         )
     }
 
     fun replan(reason: String) = run("replan_$reason") {
         c.store.replan(reason, UsageCollector.batteryPercent(c.context)).fold(
-            { say("Roadmap recalculated.") },
+            { say("Your plan is updated.") },
             { say(describe(it)) },
         )
     }
@@ -110,7 +110,7 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
     fun submitProof(request: ProofSubmitRequest, onDone: () -> Unit) = run("proof") {
         c.store.submitProof(request).fold(
             {
-                say(if (it.verified) it.coachNote.ifBlank { "Proof verified." } else "Not verified: ${it.coachNote.ifBlank { "try again with clearer proof." }}")
+                say(if (it.verified) it.coachNote.ifBlank { "Proof added." } else "Not accepted: ${it.coachNote.ifBlank { "try again with clearer proof." }}")
                 if (it.verified) onDone()
             },
             { say(describe(it)) },
@@ -126,14 +126,14 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
         c.prefs.setDemoMode(on)
         viewModelScope.launch {
             c.store.onModeChanged()
-            say(if (on) "Demo Mode on: data comes from the bundled profile." else "Demo Mode off: data comes from n8n.")
+            say(if (on) "Practice Mode is on." else "Practice Mode is off. Using your server.")
         }
     }
 
     /** A blank token keeps the one already stored. */
     fun saveConnection(url: String, token: String) = run("save_connection") {
         if (ApiFactory.normalize(url) == null) {
-            say("Enter the full HTTPS address of your n8n, e.g. https://n8n.example.com")
+            say("Enter the full https:// address of your server.")
             return@run
         }
         c.secure.saveBaseUrl(url)
@@ -143,7 +143,7 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun testConnection() = run("test_connection") {
         val d = c.repos.remote.dashboard()
-        say("Connected. n8n returned the dashboard for ${d.date.ifBlank { "today" }}.")
+        say("Connected. Your server answered for ${d.date.ifBlank { "today" }}.")
     }
 
     fun saveApiKey(key: String, fastModel: String, strategicModel: String, onSaved: () -> Unit) = run("save_key") {
@@ -153,7 +153,7 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
             return@run
         }
         if (fastModel.isBlank() || strategicModel.isBlank()) {
-            say("Both model IDs are required.")
+            say("Both model names are needed.")
             return@run
         }
         val res = c.repos.current().saveApiKey(ApiKeyRequest(k, fastModel.trim(), strategicModel.trim()))
@@ -161,10 +161,27 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
             c.prefs.fastModelId = fastModel
             c.prefs.strategicModelId = strategicModel
             c.prefs.setMaskedKey(res.maskedKey)
-            say("Key saved on n8n: ${res.maskedKey}")
+            say("Key saved: ${res.maskedKey}")
             onSaved()
         } else {
-            say("n8n could not validate that key with Anthropic.")
+            say("That key was not accepted by Anthropic.")
+        }
+    }
+
+    fun notify(text: String) = say(text)
+
+    /**
+     * The Focus Shield switch. It cannot be turned off during focus hours: that would be a
+     * one-tap way around the unlock questions.
+     */
+    fun setShield(on: Boolean, focusNow: Boolean, ready: Boolean) {
+        when {
+            on && !ready -> {
+                c.prefs.setShieldEnabled(true)
+                say("Finish Setup Permissions to turn Focus Shield on.")
+            }
+            !on && focusNow -> say("You can turn this off after this focus block.")
+            else -> c.prefs.setShieldEnabled(on)
         }
     }
 

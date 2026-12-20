@@ -14,10 +14,10 @@ All builds are signed with the same debug key, so a new APK installs over the ol
 ## First run
 
 1. Walk the permission checklist. If a switch shows "Restricted setting", open App info, tap the ⋮ menu and choose "Allow restricted settings".
-2. Demo Mode is on by default: the dashboard, lock schedule and gate grading run on the phone from `context/operating_profile.json`.
-3. In **Locks**, choose the apps to block, then use **Test the Gate** to try the 5-Question Emergency Unlock without blocking anything.
-4. When n8n is ready, enter its HTTPS address and bearer token in **Settings**, tap **Test Connection**, and turn Demo Mode off.
+2. Practice Mode is on by default: the app runs on the phone from `context/operating_profile.json`.
+3. In **Block**, choose the apps to block, then tap **Test Block Screen** to try the block screen and the 5 unlock questions without blocking anything.
+4. When n8n is ready, open **Settings > AI & Server Setup**, enter the server address and access key, tap **Test Connection**, and turn Practice Mode off.
 
 ## Safety
 
-Phone, launcher and Settings are never blocked. Hard Lock runs only inside execution blocks and never during a Masjid window. If n8n is unreachable, the gate falls back to a 180-second countdown and still opens.
+Phone, launcher and Settings are never blocked. Apps are kept closed only during Focus Hours and never during a prayer window. If n8n is unreachable, the unlock questions fall back to a 180-second countdown and still open the app.

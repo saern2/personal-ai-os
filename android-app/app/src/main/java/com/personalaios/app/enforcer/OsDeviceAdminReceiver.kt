@@ -10,5 +10,5 @@ import android.content.Intent
  */
 class OsDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence =
-        "Turning this off lets Focus OS be uninstalled. If you are inside a focus block, this is the impulse talking."
+        "Turning this off lets Focus OS be uninstalled. If you are in your focus hours, this is the impulse talking."
 }

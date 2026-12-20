@@ -77,6 +77,25 @@ class GateController(
 
     val canSubmit: Boolean get() = phase == Phase.FORM && reflectionLeft <= 0
 
+    /** Current question, 0-based, in the one-at-a-time flow. */
+    var step by mutableIntStateOf(0)
+        private set
+    val isLastStep: Boolean get() = step == AnswerValidator.STEPS - 1
+
+    /** Validates only the current question, then moves on (or sends on the last one). */
+    fun next() {
+        if (phase != Phase.FORM) return
+        errors = AnswerValidator.stepErrors(step, answers)
+        if (errors.isNotEmpty()) return
+        if (isLastStep) submit() else step += 1
+    }
+
+    fun back() {
+        if (phase != Phase.FORM || step == 0) return
+        errors = emptyList()
+        step -= 1
+    }
+
     fun submit() {
         if (!canSubmit) return
         errors = AnswerValidator.validate(answers)

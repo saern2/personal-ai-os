@@ -85,10 +85,10 @@ object QuotaKeys {
     val all = listOf(SNAP, EMAIL, DM, BRANDING)
 
     fun label(key: String?): String = when (key) {
-        SNAP -> "Snap Lenses"
-        EMAIL -> "Auto Emails"
-        DM -> "Personalized DMs"
-        BRANDING -> "Branding Posts"
+        SNAP -> "Snap"
+        EMAIL -> "Emails"
+        DM -> "DMs"
+        BRANDING -> "Posts"
         "mvp" -> "MVP Build"
         "ai_course" -> "Agentic AI Course"
         else -> "General"

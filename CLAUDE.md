@@ -58,6 +58,12 @@ Non-negotiable engineering & UX rules:
   - Knowledge Base (`/knowledge-base`): Distill raw books, HBS frameworks, and psychology files into structured JSON Playbook Cards (`trigger`, `framework`, `source`, `diagnostic_question`, `prescribed_action`). Never dump raw PDFs into prompts.
 
 ## 5. Android APK 4-Tab UI Specification
+- UI NAMING & COPY RULE (supersedes the labels used in the rest of this section):
+  - The four tabs are named `Today`, `Block`, `Coach`, `Settings`.
+  - Plain English only on every user-facing screen, overlay and notification. Never show: "Telemetry", "Hard Lock", "Soft Friction", "Alignment Score", "Enforcer", "Gate", "Bearer Token", "Webhook", or raw Android permission/class names.
+  - Use instead: "Focus Shield" (the blocker), "Focus Hours" (strict blocking windows), "Daily Score", "Practice Mode" (Demo/Seed Mode), "App usage access", "Lock screen display", "Uninstall protection", "Add Proof", "Go Back", "I really need this app".
+  - Minimal layout: `Today` shows one status pill, a "Right Now" card, a 2x2 goals grid and a collapsed `Today's Schedule`. The 5 unlock questions are shown one at a time (`Step 1 of 5`). All technical fields live on `Settings > AI & Server Setup`.
+  - Enforced by `CopyTest` in the Android unit tests. API field names and code identifiers are unchanged.
 - Tab 1 — Command Center (Home):
   - Status Banner: Current Prayer Anchor + Live Power Status (`Power ON` / `Load-Shedding Battery Mode` + countdown to next power transition).
   - 4 Mandatory Quota Progress Cards: Snap Lenses (X/20), Auto Emails (X/60 + 1-Tap Launch button), Personalized DMs (X/20), Branding Posts (X/4).

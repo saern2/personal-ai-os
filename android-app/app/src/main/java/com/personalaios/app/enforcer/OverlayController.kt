@@ -22,7 +22,7 @@ sealed interface OverlayMode {
     val label: String
 
     data class Soft(override val pkg: String, override val label: String, val block: BlockDto?) : OverlayMode
-    data class Hard(override val pkg: String, override val label: String, val block: BlockDto?) : OverlayMode
+    data class Hard(override val pkg: String, override val label: String, val block: BlockDto?, val isTest: Boolean = false) : OverlayMode
     data class Gate(override val pkg: String, override val label: String, val controller: GateController) : OverlayMode
 }
 
@@ -40,7 +40,13 @@ class OverlayController(
     var mode by mutableStateOf<OverlayMode?>(null)
         private set
 
-    val isTestGate: Boolean get() = (mode as? OverlayMode.Gate)?.controller?.isTest == true
+    /** True while the practice block screen (from the Block tab) is showing. */
+    val isTest: Boolean
+        get() = when (val m = mode) {
+            is OverlayMode.Hard -> m.isTest
+            is OverlayMode.Gate -> m.controller.isTest
+            else -> false
+        }
 
     fun showSoft(pkg: String, label: String, block: BlockDto?) {
         val m = mode
@@ -57,12 +63,12 @@ class OverlayController(
 
     fun openGate() {
         val m = mode as? OverlayMode.Hard ?: return
-        switchTo(OverlayMode.Gate(m.pkg, m.label, newGate(m.pkg, m.label, m.block, isTest = false)))
+        switchTo(OverlayMode.Gate(m.pkg, m.label, newGate(m.pkg, m.label, m.block, isTest = m.isTest)))
     }
 
-    /** Dry run from the Discipline tab: full gate, no pass granted, nothing logged. */
-    fun showTestGate() {
-        switchTo(OverlayMode.Gate(context.packageName, "Test App", newGate(context.packageName, "Test App", c.store.activeBlockNow(), isTest = true)))
+    /** Dry run from the Block tab: the real screens, but no pass is granted and nothing is logged. */
+    fun showTest() {
+        switchTo(OverlayMode.Hard(context.packageName, "A blocked app", c.store.activeBlockNow(), isTest = true))
     }
 
     private fun newGate(pkg: String, label: String, block: BlockDto?, isTest: Boolean) = GateController(
@@ -83,14 +89,18 @@ class OverlayController(
     }
 
     fun goHome() {
+        val test = isTest
         hide()
+        if (test) return
         runCatching {
             context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
     fun openProof() {
+        val test = isTest
         hide()
+        if (test) return
         runCatching {
             context.startActivity(
                 Intent(context, MainActivity::class.java)

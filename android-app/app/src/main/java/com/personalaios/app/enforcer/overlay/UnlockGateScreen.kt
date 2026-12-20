@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,10 +31,9 @@ import androidx.compose.ui.unit.dp
 import com.personalaios.app.enforcer.AnswerValidator
 import com.personalaios.app.enforcer.GateController
 import com.personalaios.app.enforcer.GateController.Phase
-import com.personalaios.app.ui.components.OsCard
-import com.personalaios.app.ui.components.Pill
 import com.personalaios.app.ui.theme.OsColors
 
+/** The 5-question unlock flow, one question at a time. Validation and timers live in [GateController]. */
 @Composable
 fun UnlockGateScreen(gate: GateController) {
     Column(
@@ -40,197 +41,212 @@ fun UnlockGateScreen(gate: GateController) {
             .fillMaxSize()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = 28.dp, vertical = 20.dp),
     ) {
-        Pill(if (gate.isTest) "EMERGENCY UNLOCK · TEST RUN" else "EMERGENCY UNLOCK", OsColors.Bad)
-        Text("5 questions before ${gate.appName}", style = MaterialTheme.typography.headlineSmall)
         when (gate.phase) {
-            Phase.FORM -> GateForm(gate)
-            Phase.EVALUATING -> Waiting("Your coach is reading your answers…")
-            Phase.APPROVED -> Approved(gate)
-            Phase.CHALLENGED -> Challenged(gate)
+            Phase.FORM -> Stepper(gate)
+            Phase.EVALUATING -> Waiting()
+            Phase.APPROVED -> Result(
+                title = "You have ${gate.approvedMinutes} minutes",
+                body = gate.feedback.ifBlank { "Do that one thing, then come back." },
+                note = "${gate.appName} closes again by itself when the time is up.",
+                primary = if (gate.isTest) "Finish practice" else "Open for ${gate.approvedMinutes} minutes",
+                onPrimary = gate::startApprovedPass,
+                quiet = "Never mind, go back",
+                onQuiet = gate::stayLocked,
+            )
+            Phase.CHALLENGED -> Result(
+                title = "Not this time",
+                body = gate.feedback.ifBlank { "This does not hold up. Stay with your task." },
+                note = null,
+                primary = "Go Back",
+                onPrimary = gate::stayLocked,
+                quiet = "Open for ${GateController.BREACH_MINUTES} minutes anyway",
+                onQuiet = gate::forceBreach,
+            )
             Phase.OFFLINE_WAIT -> OfflineWait(gate)
-            Phase.OFFLINE_READY -> OfflineReady(gate)
+            Phase.OFFLINE_READY -> Result(
+                title = "You can open it for ${gate.approvedMinutes} minutes",
+                body = "Your coach could not be reached, so this goes into tonight's review.",
+                note = null,
+                primary = "Go Back",
+                onPrimary = gate::stayLocked,
+                quiet = if (gate.isTest) "Finish practice" else "Open for ${gate.approvedMinutes} minutes",
+                onQuiet = gate::startApprovedPass,
+            )
         }
     }
 }
 
 @Composable
-private fun Question(number: Int, title: String, content: @Composable () -> Unit) {
-    OsCard {
-        Text("Q$number", style = MaterialTheme.typography.labelSmall, color = OsColors.Violet)
-        Spacer(Modifier.height(4.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(10.dp))
-        content()
-    }
-}
-
-@Composable
-private fun GateForm(gate: GateController) {
+private fun Stepper(gate: GateController) {
     val a = gate.answers
-    Question(1, "What single, specific task will you do inside ${gate.appName}?") {
-        OutlinedTextField(
-            value = a.task,
-            onValueChange = { gate.answers = a.copy(task = it.take(200)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("e.g. Reply to Ahmed's client message about the invoice") },
-            supportingText = { Text("At least ${AnswerValidator.MIN_TASK_CHARS} characters. No \"check\", \"quick\" or \"bored\".") },
-            minLines = 2,
-        )
-    }
-    Question(2, "Which is this, honestly?") {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(
-                'A' to "A · Advances today's #1 quota",
-                'B' to "B · Genuine time-sensitive obligation",
-                'C' to "C · Impulse / dopamine craving",
-            ).forEach { (key, label) ->
-                FilterChip(
-                    selected = a.category == key,
-                    onClick = { gate.answers = a.copy(category = key) },
-                    label = { Text(label) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-    val left = gate.minutesLeftInBlock()
-    val context = buildString {
-        if (left != null) append("$left min left in this block. ")
-        gate.laggingQuota?.let { append("$it still open. ") }
-    }
-    Question(3, "${context}What concrete harm happens if you wait until ${gate.blockEndPkt}?") {
-        OutlinedTextField(
-            value = a.delayCost,
-            onValueChange = { gate.answers = a.copy(delayCost = it.take(300)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Name the real cost, or admit there is none") },
-            minLines = 2,
-        )
-    }
-    Question(4, "Exact time-box and exact stop signal") {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AnswerValidator.ALLOWED_MINUTES.forEach { m ->
-                FilterChip(selected = a.minutes == m, onClick = { gate.answers = a.copy(minutes = m) }, label = { Text("$m min") })
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = a.stopSignal,
-            onValueChange = { gate.answers = a.copy(stopSignal = it.take(160)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("I stop when… (e.g. the reply is sent)") },
-            singleLine = true,
-        )
-    }
-    Question(5, "Will you defend this in tonight's 11:15 PM audit, or admit it was avoidance?") {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(
-                selected = a.defend == true, onClick = { gate.answers = a.copy(defend = true) },
-                label = { Text("I will defend it in the audit") }, modifier = Modifier.fillMaxWidth(),
-            )
-            FilterChip(
-                selected = a.defend == false, onClick = { gate.answers = a.copy(defend = false) },
-                label = { Text("It is avoidance") }, modifier = Modifier.fillMaxWidth(),
+    val step = gate.step
+    Text("Step ${step + 1} of ${AnswerValidator.STEPS}", color = OsColors.TextDim, style = MaterialTheme.typography.labelLarge)
+    Spacer(Modifier.height(10.dp))
+    LinearProgressIndicator(
+        progress = { (step + 1f) / AnswerValidator.STEPS },
+        modifier = Modifier.fillMaxWidth().height(4.dp),
+        color = OsColors.Violet,
+        trackColor = OsColors.Outline,
+    )
+    Spacer(Modifier.height(36.dp))
+
+    when (step) {
+        0 -> {
+            Question("What exactly will you do in ${gate.appName}?", "One specific thing, in a full sentence.")
+            OutlinedTextField(
+                value = a.task,
+                onValueChange = { gate.answers = a.copy(task = it.take(200)) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("e.g. Reply to Ahmed about the invoice") },
+                minLines = 3,
             )
         }
-    }
-    gate.errors.forEach { Text(it, color = OsColors.Bad, style = MaterialTheme.typography.bodySmall) }
-    Button(onClick = gate::stayLocked, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-        Text("Stay Locked & Win", style = MaterialTheme.typography.titleMedium)
-    }
-    OutlinedButton(onClick = gate::submit, enabled = gate.canSubmit, modifier = Modifier.fillMaxWidth()) {
-        Text(if (gate.reflectionLeft > 0) "Reflect first · submit in ${gate.reflectionLeft}s" else "Submit answers")
-    }
-    Spacer(Modifier.height(24.dp))
-}
-
-@Composable
-private fun Waiting(text: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CircularProgressIndicator(Modifier.size(40.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(text, color = OsColors.TextDim, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun Approved(gate: GateController) {
-    OsCard(accent = true) {
-        Pill("APPROVED", OsColors.Good)
-        Spacer(Modifier.height(8.dp))
-        Text("${gate.approvedMinutes}-minute pass for ${gate.appName} only", style = MaterialTheme.typography.titleLarge)
-        if (gate.feedback.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(gate.feedback, color = OsColors.TextDim)
+        1 -> {
+            Question("What is this, honestly?", null)
+            Choice("It moves today's main goal forward", a.category == 'A') { gate.answers = a.copy(category = 'A') }
+            Choice("It is urgent and cannot wait", a.category == 'B') { gate.answers = a.copy(category = 'B') }
+            Choice("I just feel like it", a.category == 'C') { gate.answers = a.copy(category = 'C') }
         }
-        Spacer(Modifier.height(8.dp))
-        Text("It relocks by itself when the time is up.", color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
+        2 -> {
+            val left = gate.minutesLeftInBlock()
+            val context = listOfNotNull(
+                left?.let { "$it minutes left in this task." },
+                gate.laggingQuota?.let { "$it so far today." },
+            ).joinToString(" ")
+            Question("What goes wrong if you wait until ${gate.blockEndPkt}?", context.ifBlank { null })
+            OutlinedTextField(
+                value = a.delayCost,
+                onValueChange = { gate.answers = a.copy(delayCost = it.take(300)) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("The real cost, or admit there is none") },
+                minLines = 3,
+            )
+        }
+        3 -> {
+            Question("How long, and when do you stop?", null)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnswerValidator.ALLOWED_MINUTES.forEach { m ->
+                    FilterChip(selected = a.minutes == m, onClick = { gate.answers = a.copy(minutes = m) }, label = { Text("$m min") })
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = a.stopSignal,
+                onValueChange = { gate.answers = a.copy(stopSignal = it.take(160)) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("I stop when… (e.g. the reply is sent)") },
+                singleLine = true,
+            )
+        }
+        else -> {
+            Question("Will you stand by this in tonight's review?", null)
+            Choice("Yes, I will stand by it", a.defend == true) { gate.answers = a.copy(defend = true) }
+            Choice("No, I am avoiding my work", a.defend == false) { gate.answers = a.copy(defend = false) }
+        }
     }
-    Button(onClick = gate::startApprovedPass, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-        Text(if (gate.isTest) "Finish test" else "Start ${gate.approvedMinutes}-minute pass")
-    }
-    OutlinedButton(onClick = gate::stayLocked, modifier = Modifier.fillMaxWidth()) { Text("Changed my mind · Stay Locked") }
-}
 
-@Composable
-private fun Challenged(gate: GateController) {
-    OsCard(accent = true) {
-        Pill("CHALLENGED", OsColors.Bad)
-        Spacer(Modifier.height(8.dp))
-        Text(gate.feedback.ifBlank { "This does not hold up. Stay with the block." }, style = MaterialTheme.typography.titleMedium)
+    gate.errors.forEach {
+        Spacer(Modifier.height(10.dp))
+        Text(it, color = OsColors.Bad, style = MaterialTheme.typography.bodySmall)
     }
-    Button(onClick = gate::stayLocked, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-        Text("Stay Locked & Win", style = MaterialTheme.typography.titleLarge)
-    }
-    Spacer(Modifier.height(24.dp))
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        TextButton(onClick = gate::forceBreach) {
+
+    Spacer(Modifier.height(36.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (step > 0) {
+            OutlinedButton(onClick = gate::back, modifier = Modifier.weight(1f).height(54.dp)) { Text("Back") }
+        }
+        val waiting = gate.isLastStep && gate.reflectionLeft > 0
+        Button(onClick = gate::next, enabled = !waiting, modifier = Modifier.weight(1f).height(54.dp)) {
             Text(
-                "Log Breach & Force ${GateController.BREACH_MINUTES}-Min Pass",
-                color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall,
+                when {
+                    waiting -> "Send in ${gate.reflectionLeft}s"
+                    gate.isLastStep -> "Send"
+                    else -> "Next"
+                },
             )
         }
+    }
+    Spacer(Modifier.height(8.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(onClick = gate::stayLocked) { Text("Never mind, go back", color = OsColors.TextDim) }
+    }
+}
+
+@Composable
+private fun Question(title: String, hint: String?) {
+    Text(title, style = MaterialTheme.typography.headlineSmall)
+    if (hint != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(hint, color = OsColors.TextDim)
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, modifier = Modifier.padding(vertical = 10.dp)) },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    )
+}
+
+@Composable
+private fun Waiting() {
+    Column(Modifier.fillMaxWidth().padding(vertical = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(Modifier.size(36.dp), color = OsColors.Violet)
+        Spacer(Modifier.height(20.dp))
+        Text("Your coach is reading your answers…", color = OsColors.TextDim, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Result(
+    title: String,
+    body: String,
+    note: String?,
+    primary: String,
+    onPrimary: () -> Unit,
+    quiet: String,
+    onQuiet: () -> Unit,
+) {
+    Spacer(Modifier.height(72.dp))
+    Text(title, style = MaterialTheme.typography.headlineMedium)
+    Spacer(Modifier.height(14.dp))
+    Text(body, style = MaterialTheme.typography.bodyLarge)
+    if (note != null) {
+        Spacer(Modifier.height(10.dp))
+        Text(note, color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
+    }
+    Spacer(Modifier.height(48.dp))
+    Button(onClick = onPrimary, modifier = Modifier.fillMaxWidth().height(60.dp)) {
+        Text(primary, style = MaterialTheme.typography.titleMedium)
+    }
+    Spacer(Modifier.height(12.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TextButton(onClick = onQuiet) { Text(quiet, color = OsColors.TextDim) }
     }
 }
 
 @Composable
 private fun OfflineWait(gate: GateController) {
-    OsCard {
-        Pill("OFFLINE FAILSAFE", OsColors.Warn)
-        Spacer(Modifier.height(8.dp))
-        Text("Your coach is unreachable.", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        Text("Sit with your answers. A pass opens after the countdown.", color = OsColors.TextDim)
-        Spacer(Modifier.height(20.dp))
-        Text(
-            "%d:%02d".format(gate.offlineLeft / 60, gate.offlineLeft % 60),
-            style = MaterialTheme.typography.displayMedium,
-            color = OsColors.VioletSoft,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-        )
-    }
-    Button(onClick = gate::stayLocked, modifier = Modifier.fillMaxWidth().height(58.dp)) {
-        Text("Stay Locked & Win", style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-@Composable
-private fun OfflineReady(gate: GateController) {
-    OsCard {
-        Pill("OFFLINE FAILSAFE", OsColors.Warn)
-        Spacer(Modifier.height(8.dp))
-        Text("${gate.approvedMinutes}-minute pass available", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(4.dp))
-        Text("This unlock is logged and goes into tonight's audit.", color = OsColors.TextDim)
-    }
-    Button(onClick = gate::stayLocked, modifier = Modifier.fillMaxWidth().height(58.dp)) {
-        Text("Stay Locked & Win", style = MaterialTheme.typography.titleMedium)
-    }
-    OutlinedButton(onClick = gate::startApprovedPass, modifier = Modifier.fillMaxWidth()) {
-        Text(if (gate.isTest) "Finish test" else "Use ${gate.approvedMinutes}-minute pass")
+    Spacer(Modifier.height(72.dp))
+    Text("Take a breath", style = MaterialTheme.typography.headlineMedium)
+    Spacer(Modifier.height(14.dp))
+    Text("Your coach cannot be reached right now. You can open the app when the timer ends.", style = MaterialTheme.typography.bodyLarge)
+    Spacer(Modifier.height(40.dp))
+    Text(
+        "%d:%02d".format(gate.offlineLeft / 60, gate.offlineLeft % 60),
+        style = MaterialTheme.typography.displayMedium,
+        color = OsColors.VioletSoft,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(48.dp))
+    Button(onClick = gate::stayLocked, modifier = Modifier.fillMaxWidth().height(60.dp)) {
+        Text("Go Back", style = MaterialTheme.typography.titleMedium)
     }
 }

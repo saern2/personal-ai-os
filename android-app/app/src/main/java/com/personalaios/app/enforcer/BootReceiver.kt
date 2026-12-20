@@ -17,8 +17,8 @@ class BootReceiver : BroadcastReceiver() {
             // Android refused a background foreground-service start: ask for one tap instead.
             Notifications.post(
                 context, Notifications.ID_RESTART, Notifications.CH_COACH,
-                "Tap to restart focus enforcer",
-                "Focus OS could not start by itself after the restart. Tap to turn blocking back on.",
+                "Tap to turn Focus Shield back on",
+                "Focus Shield could not start by itself after the restart. Tap to turn blocking back on.",
                 high = true,
             )
         }

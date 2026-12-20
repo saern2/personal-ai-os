@@ -46,8 +46,8 @@ import kotlinx.coroutines.delay
 private data class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 private val tabs = listOf(
-    Tab("Command", Icons.Filled.Home),
-    Tab("Locks", Icons.Filled.Lock),
+    Tab("Today", Icons.Filled.Home),
+    Tab("Block", Icons.Filled.Lock),
     Tab("Coach", Icons.Filled.Star),
     Tab("Settings", Icons.Filled.Settings),
 )
@@ -82,7 +82,7 @@ fun OsApp(container: AppContainer, openProofRequest: Boolean, onProofRequestHand
     LaunchedEffect(Unit) {
         vm.messages.collect { snackbar.showSnackbar(it) }
     }
-    // Refresh while the app is visible: cheap in Demo Mode, gentle on n8n otherwise.
+    // Refresh while the app is visible: cheap in Practice Mode, gentle on the server otherwise.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, demo) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -119,7 +119,7 @@ fun OsApp(container: AppContainer, openProofRequest: Boolean, onProofRequestHand
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 0 -> CommandCenterScreen(vm, onSubmitProof = { showProof = true })
-                1 -> DisciplineScreen(vm, onSubmitProof = { showProof = true })
+                1 -> DisciplineScreen(vm, onOpenSettings = { tab = 3 })
                 2 -> CoachScreen(vm)
                 else -> SettingsScreen(vm)
             }

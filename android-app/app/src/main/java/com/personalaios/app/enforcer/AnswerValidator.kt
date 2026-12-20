@@ -34,21 +34,27 @@ object AnswerValidator {
 
     fun taskError(task: String): String? {
         val t = task.trim()
-        if (t.length < MIN_TASK_CHARS) return "Name one specific task (at least $MIN_TASK_CHARS characters)."
+        if (t.length < MIN_TASK_CHARS) return "Name one specific thing (at least $MIN_TASK_CHARS characters)."
         val lower = t.lowercase()
         val hit = vague.firstOrNull { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(lower) }
         return if (hit != null) "\"$hit\" is not a task. Say exactly what you will do." else null
     }
 
-    /** Returns one message per problem; empty means the form can be submitted. */
-    fun validate(a: GateAnswers): List<String> {
-        val errors = mutableListOf<String>()
-        taskError(a.task)?.let { errors += "Q1: $it" }
-        if (a.category == null) errors += "Q2: Pick a category."
-        if (a.delayCost.trim().length < 10) errors += "Q3: Describe the concrete harm of waiting."
-        if (a.minutes == null || a.minutes !in ALLOWED_MINUTES) errors += "Q4: Pick 3, 5 or 10 minutes."
-        if (a.stopSignal.trim().length < 5) errors += "Q4: Write your exact stop signal."
-        if (a.defend == null) errors += "Q5: Answer the honesty check."
-        return errors
+    const val STEPS = 5
+
+    /** Problems with one step (0-based) of the one-question-at-a-time flow. */
+    fun stepErrors(step: Int, a: GateAnswers): List<String> = when (step) {
+        0 -> listOfNotNull(taskError(a.task))
+        1 -> if (a.category == null) listOf("Pick the one that is true.") else emptyList()
+        2 -> if (a.delayCost.trim().length < 10) listOf("Say what actually goes wrong if you wait.") else emptyList()
+        3 -> buildList {
+            if (a.minutes == null || a.minutes !in ALLOWED_MINUTES) add("Pick 3, 5 or 10 minutes.")
+            if (a.stopSignal.trim().length < 5) add("Write the exact moment you will stop.")
+        }
+        4 -> if (a.defend == null) listOf("Pick an answer.") else emptyList()
+        else -> emptyList()
     }
+
+    /** Returns one message per problem across all steps; empty means the answers can be sent. */
+    fun validate(a: GateAnswers): List<String> = (0 until STEPS).flatMap { stepErrors(it, a) }
 }

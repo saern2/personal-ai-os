@@ -99,6 +99,21 @@ class ScheduleEngineTest {
     }
 
     @Test
+    fun universityDayRestIsBetweenZuhrAndTheBus() {
+        val rest = engine.blocks(monday).single { it.id.endsWith("-nap") }
+        assertEquals("13:50", rest.startPkt)
+        assertEquals("15:00", rest.endPkt)
+        assertFalse(rest.isHard)
+        // 15:45 is when power returns at home: nothing rest-related may sit there any more.
+        assertTrue(engine.activeBlock(at(monday, 14, 30))!!.id.endsWith("-nap"))
+        assertFalse(engine.activeBlock(at(monday, 15, 50))?.id.orEmpty().endsWith("-nap"))
+        // The rest starts after the Zuhr prayer window at university has closed.
+        assertNull(engine.masjidWindow(at(monday, 13, 50)))
+        // Home days keep their own slot.
+        assertEquals("14:20", engine.blocks(friday).single { it.id.endsWith("-nap") }.startPkt)
+    }
+
+    @Test
     fun weekendDeepTracksStayOnTheirDays() {
         assertTrue(engine.blocks(friday).any { it.quotaKey == "mvp" })
         assertTrue(engine.blocks(sunday).any { it.quotaKey == "ai_course" })

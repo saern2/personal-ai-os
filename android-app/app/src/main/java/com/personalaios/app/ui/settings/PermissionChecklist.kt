@@ -69,27 +69,27 @@ fun PermissionChecklist(modifier: Modifier = Modifier) {
     val pkgUri = Uri.parse("package:${context.packageName}")
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("${state.granted} of 5 granted", color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
-        PermissionRow("Usage access", "Sees which app is in front and how long. Needed for blocking and telemetry.", state.usage) {
+        Text("${state.granted} of 5 done", color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
+        PermissionRow("App usage access", "Lets Focus Shield see which app is open.", state.usage) {
             context.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }
-        PermissionRow("Display over other apps", "Draws the Hard Lock and the 5-Question Gate over blocked apps.", state.overlay) {
+        PermissionRow("Lock screen display", "Shows the block screen over blocked apps.", state.overlay) {
             context.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
         }
-        PermissionRow("Device admin", "Stops impulsive uninstalls. You can turn it off outside a Hard Lock block.", state.admin) {
+        PermissionRow("Uninstall protection", "Stops a quick uninstall during focus hours.", state.admin) {
             context.launch(
                 Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                     .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, Permissions.adminComponent(context))
-                    .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Prevents uninstalling Focus OS during focus blocks."),
+                    .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Prevents uninstalling Focus OS during your focus hours."),
             )
         }
-        PermissionRow("Ignore battery optimizations", "Keeps the watcher and the 15:45 charge alert alive.", state.battery) {
+        PermissionRow("Run in the background", "Keeps blocking and charge reminders on time.", state.battery) {
             context.launch(
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
                 Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
             )
         }
-        PermissionRow("Notifications", "Power alerts and drift nudges.", state.notifications) {
+        PermissionRow("Notifications", "Charge reminders and coach nudges.", state.notifications) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -101,7 +101,7 @@ fun PermissionChecklist(modifier: Modifier = Modifier) {
         }
         if (!state.usage || !state.overlay) {
             Text(
-                "If a switch is greyed out with \"Restricted setting\": open App info, tap the ⋮ menu, choose \"Allow restricted settings\", then come back.",
+                "If a switch is greyed out: open App info, tap the ⋮ menu, choose \"Allow restricted settings\", then come back.",
                 color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall,
             )
             TextButton(onClick = { context.launch(context.appDetails()) }) { Text("Open App info") }
@@ -114,7 +114,7 @@ private fun PermissionRow(title: String, why: String, granted: Boolean, onFix: (
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (granted) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-            contentDescription = if (granted) "Granted" else "Missing",
+            contentDescription = if (granted) "Done" else "Not done",
             tint = if (granted) OsColors.Good else OsColors.Warn,
             modifier = Modifier.size(22.dp),
         )
@@ -125,7 +125,7 @@ private fun PermissionRow(title: String, why: String, granted: Boolean, onFix: (
         }
         if (!granted) {
             Spacer(Modifier.width(8.dp))
-            FilledTonalButton(onClick = onFix, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Grant") }
+            FilledTonalButton(onClick = onFix, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Allow") }
         }
     }
 }

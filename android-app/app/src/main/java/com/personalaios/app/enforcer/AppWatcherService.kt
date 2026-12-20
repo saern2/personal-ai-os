@@ -92,8 +92,8 @@ class AppWatcherService : Service() {
     private fun enterForeground(): Boolean {
         val notification = NotificationCompat.Builder(this, Notifications.CH_WATCHER)
             .setSmallIcon(R.drawable.ic_stat_bolt)
-            .setContentTitle("Focus enforcer on")
-            .setContentText("Watching blocked apps while the screen is on.")
+            .setContentTitle("Focus Shield is on")
+            .setContentText("Blocked apps are covered while the screen is on.")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(Notifications.openAppIntent(this))
@@ -113,7 +113,7 @@ class AppWatcherService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_TEST_GATE && running) overlay.showTestGate()
+        if (intent?.action == ACTION_TEST_GATE && running) overlay.showTest()
         return START_STICKY
     }
 
@@ -145,7 +145,12 @@ class AppWatcherService : Service() {
     private suspend fun tick() {
         if (!Permissions.hasUsageAccess(this)) return
         withContext(Dispatchers.Default) { readForegroundEvents() }
-        if (overlay.isTestGate) return
+        if (overlay.isTest) return
+        if (!c.prefs.shieldEnabled.value) {
+            // Focus Shield is switched off: nothing is covered.
+            if (overlay.mode != null) overlay.hide()
+            return
+        }
         val pkg = lastKnownForegroundPackage ?: return
 
         val now = Pkt.now()
@@ -175,7 +180,7 @@ class AppWatcherService : Service() {
 
     private fun labelFor(pkg: String): String {
         labels[pkg]?.let { return it }
-        if (LockDecider.isUninstallSurface(pkg, lastKnownForegroundClass)) return "Uninstall / admin settings"
+        if (LockDecider.isUninstallSurface(pkg, lastKnownForegroundClass)) return "Uninstalling Focus OS"
         return runCatching {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
         }.getOrDefault(pkg)

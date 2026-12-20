@@ -68,14 +68,17 @@ fun rememberPktNow(periodMs: Long = 10_000L): LocalDateTime {
     return now
 }
 
-fun lockColor(lockMode: String): Color = when (lockMode.uppercase()) {
-    "HARD" -> OsColors.Bad
-    "SOFT" -> OsColors.Warn
-    else -> OsColors.TextDim
-}
-
-fun lockLabel(lockMode: String): String = when (lockMode.uppercase()) {
-    "HARD" -> "HARD LOCK"
-    "SOFT" -> "SOFT FRICTION"
-    else -> "OPEN"
+/** A small, low-emphasis action pill for secondary actions. */
+@Composable
+fun QuietChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = OsColors.PanelHigh,
+        contentColor = if (enabled) OsColors.VioletSoft else OsColors.TextDim,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+    }
 }

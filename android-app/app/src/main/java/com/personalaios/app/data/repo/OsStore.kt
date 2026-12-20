@@ -112,16 +112,16 @@ class OsStore(
             cache = !repos.isDemo,
         )
         val label = when (reason) {
-            "power_low" -> "Backup low / no light"
-            "uni_free_gap" -> "1-hour university free gap"
-            "missed_block" -> "Missed block"
-            else -> "Manual replan"
+            "power_low" -> "No light"
+            "uni_free_gap" -> "Free hour at university"
+            "missed_block" -> "Missed task"
+            else -> "Plan updated"
         }
         saveReport(
             CoachReportDto(
-                id = "replan-${System.currentTimeMillis()}", type = "LIVE_RECALIBRATION", title = "Live Recalibration",
+                id = "replan-${System.currentTimeMillis()}", type = "LIVE_RECALIBRATION", title = "Live Update",
                 createdPkt = "${now.toLocalDate()} ${Pkt.format(now.toLocalTime())}", alignmentScore = d.alignmentScore,
-                summary = "$label. Now: ${res.activeBlock?.title ?: "no active block"}. ${res.activeBlock?.nextAction.orEmpty()}".trim(),
+                summary = "$label. Now: ${res.activeBlock?.title ?: "nothing scheduled"}. ${res.activeBlock?.nextAction.orEmpty()}".trim(),
                 fullUrl = (res.sourceLinks ?: d.sourceLinks).notionUrl,
             ),
         )

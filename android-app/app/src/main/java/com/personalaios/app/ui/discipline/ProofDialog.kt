@@ -65,17 +65,17 @@ fun ProofDialog(vm: OsViewModel, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = { if (busy != "proof") onDismiss() },
         containerColor = OsColors.Panel,
-        title = { Text("Submit Proof") },
+        title = { Text("Add Proof") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (block != null) Text("Block: ${block.title}", color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
+                if (block != null) Text("For: ${block.title}", color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuotaKeys.all.forEach { key ->
                         FilterChip(selected = quotaKey == key, onClick = { quotaKey = key }, label = { Text(QuotaKeys.label(key)) })
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Completed now", modifier = Modifier.weight(1f))
+                    Text("Done just now", modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = { if (count > 0) count-- }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(44.dp)) { Text("−") }
                     Text("$count", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 16.dp))
                     OutlinedButton(onClick = { if (count < 60) count++ }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(44.dp)) { Text("+") }
@@ -94,7 +94,7 @@ fun ProofDialog(vm: OsViewModel, onDismiss: () -> Unit) {
                         }.onFailure { photoError = "No camera app available." }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (image != null) "Photo attached · $imageKb KB · retake" else "Add camera photo") }
+                ) { Text(if (image != null) "Photo added · retake" else "Add a photo") }
                 photoError?.let { Text(it, color = OsColors.Bad, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -110,7 +110,7 @@ fun ProofDialog(vm: OsViewModel, onDismiss: () -> Unit) {
                         onDone = onDismiss,
                     )
                 },
-            ) { Text(if (busy == "proof") "Verifying…" else "Submit") }
+            ) { Text(if (busy == "proof") "Checking…" else "Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = busy != "proof") { Text("Cancel") } },
     )

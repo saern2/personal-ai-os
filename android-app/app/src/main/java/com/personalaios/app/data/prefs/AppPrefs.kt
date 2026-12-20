@@ -19,6 +19,15 @@ class AppPrefs(context: Context) {
     private val _maskedKey = MutableStateFlow(sp.getString(MASKED_KEY, "") ?: "")
     val maskedKey: StateFlow<String> = _maskedKey.asStateFlow()
 
+    /** Master switch for blocking (the Focus Shield toggle). */
+    private val _shieldEnabled = MutableStateFlow(sp.getBoolean(SHIELD, true))
+    val shieldEnabled: StateFlow<Boolean> = _shieldEnabled.asStateFlow()
+
+    fun setShieldEnabled(on: Boolean) {
+        sp.edit().putBoolean(SHIELD, on).apply()
+        _shieldEnabled.value = on
+    }
+
     fun setDemoMode(on: Boolean) {
         sp.edit().putBoolean(DEMO, on).apply()
         _demoMode.value = on
@@ -52,6 +61,7 @@ class AppPrefs(context: Context) {
 
     private companion object {
         const val DEMO = "demo_mode"
+        const val SHIELD = "shield_enabled"
         const val ONBOARDED = "onboarding_done"
         const val MASKED_KEY = "masked_key"
         const val FAST = "fast_model_id"

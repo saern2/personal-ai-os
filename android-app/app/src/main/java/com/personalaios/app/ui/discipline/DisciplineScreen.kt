@@ -1,5 +1,6 @@
 package com.personalaios.app.ui.discipline
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,125 +17,109 @@ import com.personalaios.app.enforcer.AppWatcherService
 import com.personalaios.app.enforcer.Permissions
 import com.personalaios.app.ui.OsViewModel
 import com.personalaios.app.ui.components.OsCard
-import com.personalaios.app.ui.components.Pill
 import com.personalaios.app.ui.components.SectionLabel
-import com.personalaios.app.ui.components.lockColor
 import com.personalaios.app.ui.components.rememberPktNow
 import com.personalaios.app.ui.theme.OsColors
+import com.personalaios.app.util.Pkt
 
+/** The Block tab: the Focus Shield switch, the blocked apps, and when blocking is strict. */
 @Composable
-fun DisciplineScreen(vm: OsViewModel, onSubmitProof: () -> Unit) {
+fun DisciplineScreen(vm: OsViewModel, onOpenSettings: () -> Unit) {
     val dashboard by vm.dashboard.collectAsStateWithLifecycle()
     val blockedApps by vm.blockedApps.collectAsStateWithLifecycle()
-    val logs by vm.unlockLogs.collectAsStateWithLifecycle()
+    val shieldPref by vm.shieldEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val now = rememberPktNow()
     var showPicker by rememberSaveable { mutableStateOf(false) }
-    var hint by remember { mutableStateOf<String?>(null) }
 
     // `now` ticks every 10 s, which also re-reads the permission state.
-    val canEnforce = remember(now) { Permissions.canEnforce(context) }
+    val ready = remember(now) { Permissions.canEnforce(context) }
     val roadmap = dashboard?.roadmap?.takeIf { it.isNotEmpty() } ?: remember(now.toLocalDate()) { vm.engine.blocks(now.toLocalDate()) }
-    val schedule = roadmap.filter { it.isHard || it.isSoft }
+    val focusHours = roadmap.filter { it.isHard }
     val active = ScheduleEngine.activeAt(roadmap, now.toLocalTime())
+    val focusNow = active?.isHard == true && vm.engine.masjidWindow(now) == null
+    val shieldOn = shieldPref && ready
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        Text("Discipline & Locks", style = MaterialTheme.typography.headlineSmall)
-
-        OsCard(accent = true) {
+        OsCard(accent = shieldOn) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (canEnforce) "Enforcer is armed" else "Enforcer is off", style = MaterialTheme.typography.titleMedium)
+                    Text("Focus Shield", style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         when {
-                            !canEnforce -> "Grant Usage access and Display over other apps in Settings."
-                            blockedApps.isEmpty() -> "Pick the apps to block below."
-                            active?.isHard == true -> "Hard Lock now: ${active.title}"
-                            else -> "Soft friction on ${blockedApps.size} apps. Hard Lock starts with the next execution block."
+                            !ready -> "Finish Setup Permissions to turn this on."
+                            !shieldPref -> "Off. Blocked apps open normally."
+                            blockedApps.isEmpty() -> "On. Choose the apps to block."
+                            focusNow -> "Focus hours now: ${active?.title.orEmpty()}"
+                            else -> "On. Blocked apps pause before they open."
                         },
-                        color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall,
+                        color = OsColors.TextDim, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                Pill(if (canEnforce) "ON" else "OFF", if (canEnforce) OsColors.Good else OsColors.Bad)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onSubmitProof, modifier = Modifier.weight(1f)) { Text("Submit Proof") }
-                OutlinedButton(
-                    onClick = {
-                        hint = if (AppWatcherService.start(context, AppWatcherService.ACTION_TEST_GATE)) null
-                        else "Grant Usage access and Display over other apps first."
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = shieldOn,
+                    onCheckedChange = { on ->
+                        if (on && !ready) onOpenSettings()
+                        vm.setShield(on, focusNow = focusNow, ready = ready)
                     },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Test the Gate") }
-            }
-            hint?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(it, color = OsColors.Warn, style = MaterialTheme.typography.bodySmall)
+                )
             }
         }
 
-        SectionLabel("Blocked apps")
-        OsCard {
-            if (blockedApps.isEmpty()) {
-                Text("No apps blocked yet.", color = OsColors.TextDim)
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    blockedApps.forEach { Pill(it.label, OsColors.VioletSoft) }
+        OsCard(Modifier.clickable { showPicker = true }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Blocked Apps (${blockedApps.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("›", color = OsColors.TextDim, style = MaterialTheme.typography.headlineSmall)
+            }
+            if (blockedApps.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    blockedApps.take(4).joinToString(", ") { it.label } + if (blockedApps.size > 4) " and ${blockedApps.size - 4} more" else "",
+                    color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionLabel("Focus Hours")
+            OsCard {
+                if (focusHours.isEmpty()) Text("No focus hours today.", color = OsColors.TextDim)
+                focusHours.forEachIndexed { i, block ->
+                    if (i > 0) Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${Pkt.format12(block.startPkt)} – ${Pkt.format12(block.endPkt)}",
+                            modifier = Modifier.width(150.dp),
+                            color = if (block.id == active?.id) OsColors.VioletSoft else OsColors.TextDim,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(block.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) { Text("Choose blocked apps") }
-        }
-
-        SectionLabel("Today's lock schedule")
-        OsCard {
             Text(
-                "Soft friction: a 10-second check-in on blocked apps, all day. Hard Lock: blocked apps are covered until the block ends or proof is in.",
+                "During focus hours blocked apps stay closed. Prayer times are always left open.",
                 color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall,
             )
-            schedule.forEach { block ->
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = OsColors.Outline)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${block.startPkt}–${block.endPkt}", modifier = Modifier.width(104.dp), color = OsColors.VioletSoft)
-                    Text(block.title, modifier = Modifier.weight(1f))
-                    Pill(if (block.isHard) "HARD" else "SOFT", lockColor(block.lockMode))
-                }
-            }
         }
 
-        SectionLabel("Recent emergency unlocks")
-        OsCard {
-            if (logs.isEmpty()) Text("None. Keep it that way.", color = OsColors.TextDim)
-            logs.forEachIndexed { i, log ->
-                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = OsColors.Outline)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(log.appName)
-                        Text(
-                            log.atPkt + if (log.approvedMinutes > 0) " · ${log.approvedMinutes} min" else "",
-                            color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall,
-                        )
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(
+                onClick = {
+                    if (!AppWatcherService.start(context, AppWatcherService.ACTION_TEST_GATE)) {
+                        vm.notify("Finish Setup Permissions in Settings first.")
                     }
-                    Pill(
-                        log.decision.replace('_', ' '),
-                        when (log.decision) {
-                            "APPROVE" -> OsColors.Good
-                            "STAYED_LOCKED" -> OsColors.Good
-                            "BREACH" -> OsColors.Bad
-                            else -> OsColors.Warn
-                        },
-                    )
-                }
-            }
+                },
+            ) { Text("Test Block Screen", color = OsColors.TextDim) }
         }
-        Spacer(Modifier.height(8.dp))
     }
 
     if (showPicker) {

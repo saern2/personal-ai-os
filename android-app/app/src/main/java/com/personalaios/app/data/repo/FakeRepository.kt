@@ -90,33 +90,33 @@ class FakeRepository(
 
     private fun seedReports(date: LocalDate, q: QuotasDto): List<CoachReportDto> = listOf(
         CoachReportDto(
-            id = "demo-morning-$date", type = "MORNING_STRATEGY", title = "Morning Strategy Lock",
+            id = "practice-morning-$date", type = "MORNING_STRATEGY", title = "Morning Plan",
             createdPkt = "$date 04:30", alignmentScore = alignment(q),
             summary = "Lenses before Fajr, emails on one tap, DMs after Isha. Protect the 05:00 sprint: it carries the day.",
             frameworkInsight = "Eat the frog: the hardest quota goes first, while willpower and power supply are both full.",
-            frameworkSource = "Demo playbook card",
-            adjustments = listOf(adj("demo-adj-1", "Move phone charging to 15:45 so the Pixel is full before the 17:45 blackout.")),
+            frameworkSource = "Sample playbook card",
+            adjustments = listOf(adj("practice-adj-1", "Move phone charging to 15:45 so the Pixel is full before the 17:45 blackout.")),
             fullUrl = links.notionUrl,
         ),
         CoachReportDto(
-            id = "demo-audit-${date.minusDays(1)}", type = "EVENING_AUDIT", title = "Evening Telemetry Audit",
+            id = "practice-review-${date.minusDays(1)}", type = "EVENING_AUDIT", title = "Evening Review",
             createdPkt = "${date.minusDays(1)} 23:15", alignmentScore = 62,
-            summary = "Sample audit. 47 minutes went to short-video apps between Maghrib and Isha, right where the branding post was planned.",
+            summary = "Sample review. 47 minutes went to short-video apps between Maghrib and Isha, right where the branding post was planned.",
             driftBreakdown = listOf(DriftItemDto("Instagram", 27), DriftItemDto("YouTube", 14), DriftItemDto("TikTok", 6)),
             frameworkInsight = "Implementation intention: 'When tuition ends at 18:30, I open the branding draft before anything else.'",
-            frameworkSource = "Demo playbook card",
+            frameworkSource = "Sample playbook card",
             adjustments = listOf(
-                adj("demo-adj-2", "Hard Lock social apps 18:30-19:20 until the branding post is proven."),
-                adj("demo-adj-3", "Cut the evening soft-friction pass from 10 to 5 minutes."),
+                adj("practice-adj-2", "Block social apps 18:30-19:20 until the branding post is done."),
+                adj("practice-adj-3", "Shorten the evening pause pass from 10 to 5 minutes."),
             ),
             fullUrl = links.sheetUrl,
         ),
         CoachReportDto(
-            id = "demo-weekly", type = "WEEKLY_CEO", title = "Weekly CEO Review",
+            id = "practice-weekly", type = "WEEKLY_CEO", title = "Weekly Review",
             createdPkt = "Sample", alignmentScore = 71,
             summary = "Sample review. Mon-Thu revenue quotas held on 3 of 4 days. Weekend deep tracks stayed inside Fri-Sun.",
             frameworkInsight = "Keep the main thing the main thing: lenses and outreach fund everything else.",
-            frameworkSource = "Demo playbook card",
+            frameworkSource = "Sample playbook card",
             fullUrl = links.notionUrl,
         ),
     )
@@ -137,7 +137,7 @@ class FakeRepository(
             UnlockEvaluateResponse(
                 decision = "CHALLENGE",
                 approvedMinutes = 0,
-                coachFeedback = "This is a craving, not a task. You are inside \"$blockTitle\"" +
+                coachFeedback = "This is a craving, not a task. You are in \"$blockTitle\"" +
                     (lagging?.takeIf { it.value > 0 }?.let { " with ${it.value} ${QuotaKeys.label(it.key)} still open" } ?: "") +
                     ". ${request.appName} will still be there when the block ends.",
                 rationalizationDetected = true,
@@ -175,7 +175,7 @@ class FakeRepository(
         delay(700)
         val date = Pkt.today().toString()
         prefs.setDemoCount(date, QuotaKeys.EMAIL, profile.dailyMandatoryQuotas.emailOutreach.target)
-        return OutreachResponse(started = true, runId = "demo-run-${System.currentTimeMillis() % 100000}", trackingUrl = links.sheetUrl)
+        return OutreachResponse(started = true, runId = "practice-run-${System.currentTimeMillis() % 100000}", trackingUrl = links.sheetUrl)
     }
 
     override suspend fun replan(request: ReplanRequest): ReplanResponse {

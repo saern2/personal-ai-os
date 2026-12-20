@@ -23,8 +23,8 @@ object Notifications {
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
-            NotificationChannel(CH_WATCHER, "Focus watcher", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Shown while Focus OS watches for blocked apps."
+            NotificationChannel(CH_WATCHER, "Focus Shield", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Shown while Focus Shield is on."
                 setShowBadge(false)
             },
         )
@@ -36,7 +36,7 @@ object Notifications {
         )
         nm.createNotificationChannel(
             NotificationChannel(CH_COACH, "Coach nudges", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Drift alerts and enforcer status."
+                description = "Nudges from your coach."
             },
         )
     }

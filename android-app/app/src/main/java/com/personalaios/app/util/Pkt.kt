@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter
 object Pkt {
     val zone: ZoneId = ZoneId.of("Asia/Karachi")
     private val fmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    private val fmt12: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)
 
     fun now(): LocalDateTime = LocalDateTime.now(zone)
     fun today(): LocalDate = LocalDate.now(zone)
@@ -18,6 +19,10 @@ object Pkt {
         if (hhmm == null) null else runCatching { LocalTime.parse(hhmm.trim(), fmt) }.getOrNull()
 
     fun format(t: LocalTime): String = t.format(fmt)
+
+    /** 12-hour clock for the UI, e.g. "11:45 PM". Falls back to the raw text if it is not HH:mm. */
+    fun format12(t: LocalTime): String = t.format(fmt12)
+    fun format12(hhmm: String): String = parse(hhmm)?.let { format12(it) } ?: hhmm
 
     /** Parses "05:00-06:25". */
     fun window(range: String?): TimeWindow? {

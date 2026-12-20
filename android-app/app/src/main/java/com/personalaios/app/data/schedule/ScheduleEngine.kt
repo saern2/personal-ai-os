@@ -27,6 +27,7 @@ class ScheduleEngine(private val profile: OperatingProfile) {
         const val POWER_ON = "POWER_ON"
         const val LOAD_SHEDDING = "LOAD_SHEDDING"
         const val MASJID_PREFIX = "masjid-"
+        const val UNI_REST_WINDOW = "13:50-15:00"
 
         /**
          * The block that governs [time]: of all blocks containing it, the one that started last
@@ -118,6 +119,15 @@ class ScheduleEngine(private val profile: OperatingProfile) {
     fun masjidWindow(now: LocalDateTime): Prayer? =
         prayers(now.toLocalDate()).firstOrNull { it.silentWindow.contains(now.toLocalTime()) }
 
+    /** Short prayer window for the Today status pill, e.g. "After Isha". */
+    fun anchorShort(now: LocalDateTime): String {
+        masjidWindow(now)?.let { return "${it.name} prayer" }
+        val time = now.toLocalTime()
+        val list = prayers(now.toLocalDate())
+        val last = list.lastOrNull { !it.jamaat.isAfter(time) }
+        return if (last != null) "After ${last.name}" else "Before ${list.firstOrNull()?.name ?: "Fajr"}"
+    }
+
     fun anchorLabel(now: LocalDateTime): String {
         val time = now.toLocalTime()
         val list = prayers(now.toLocalDate())
@@ -154,10 +164,10 @@ class ScheduleEngine(private val profile: OperatingProfile) {
         val wake = profile.userProfile.wakeTimePkt
         val emailStart = q.emailOutreach.triggerWindowPkt.substringBefore("-")
         val publishStart = q.snapLenses.primaryPublishWindowPkt.substringBefore("-")
-        add("morning-lock", "Morning Strategy Lock", "Pre-Fajr", "$wake-$emailStart", LockMode.SOFT,
+        add("morning-lock", "Morning plan", "Pre-Fajr", "$wake-$emailStart", LockMode.SOFT,
             "None", "Read today's roadmap. Pick the one thing that must not slip.")
         add("email-launch", "Launch ${q.emailOutreach.target} outreach emails", "Pre-Fajr", "$emailStart-$publishStart",
-            LockMode.SOFT, "n8n run check", "Tap 1-Tap Launch on the Auto Emails card.", QuotaKeys.EMAIL)
+            LockMode.SOFT, "Server run check", "Tap Start on the Emails card.", QuotaKeys.EMAIL)
         add("snap-publish", "Publish ${q.snapLenses.target} Snap Lenses", "Pre-Fajr", q.snapLenses.primaryPublishWindowPkt,
             LockMode.HARD, "Count log of lenses published",
             "Publish ${q.snapLenses.target / q.snapLenses.accounts.coerceAtLeast(1)} lenses on each of ${q.snapLenses.accounts} accounts for US evening traffic.",
@@ -165,9 +175,10 @@ class ScheduleEngine(private val profile: OperatingProfile) {
 
         if (uni) {
             add("university", "University", "Campus", profile.fixedCommitments.university.windowPkt, LockMode.SOFT,
-                "None", "Use free gaps for phone-only DMs. Tap 1-Hr Free Gap when one opens.")
-            add("nap", "Qailulah nap", "After University", "15:45-16:20", LockMode.NONE,
-                "None", "Plug in laptop, backup Wi-Fi and Pixel first. Then sleep.")
+                "None", "Use free gaps for phone-only DMs. Tap Free Hour when one opens.")
+            // Between Zuhr at university and the 3:00 PM bus. 15:45 is kept free: power returns then.
+            add("nap", "Midday rest", "After Zuhr", UNI_REST_WINDOW, LockMode.NONE,
+                "None", "Rest before the 3:00 PM bus. Phone face down.")
         } else {
             add("snap-overflow", "Lens overflow publish", "After Fajr", q.snapLenses.holidayOverflowPkt, LockMode.HARD,
                 "Count log of lenses published", "Finish any lenses left from the morning sprint.", QuotaKeys.SNAP)
@@ -181,7 +192,7 @@ class ScheduleEngine(private val profile: OperatingProfile) {
             }
             val nap = profile.userProfile.middayNapMinutes.toLong()
             val napStart = LocalTime.of(14, 20)
-            add("nap", "Qailulah nap (${nap} min)", "After Zuhr",
+            add("nap", "Midday rest (${nap} min)", "After Zuhr",
                 "${Pkt.format(napStart)}-${Pkt.format(napStart.plusMinutes(nap))}", LockMode.NONE,
                 "None", "Phone face down. Alarm set.")
         }
@@ -199,8 +210,8 @@ class ScheduleEngine(private val profile: OperatingProfile) {
         add("snap-create", "Create tomorrow's lenses", "Night", q.snapLenses.projectCreationWindowPkt, LockMode.HARD,
             "Photo of project list", "Build tomorrow's ${q.snapLenses.target} lens projects on laptop battery.", QuotaKeys.SNAP)
         val createEnd = q.snapLenses.projectCreationWindowPkt.substringAfter("-")
-        add("evening-audit", "Evening Telemetry Audit", "Night", "$createEnd-${profile.userProfile.sleepTargetPkt}",
-            LockMode.SOFT, "None", "Read the audit in AI Coach. Accept or dismiss tomorrow's rule changes.")
+        add("evening-audit", "Evening Review", "Night", "$createEnd-${profile.userProfile.sleepTargetPkt}",
+            LockMode.SOFT, "None", "Read tonight's review in Coach. Apply or skip tomorrow's changes.")
 
         // Masjid anchor windows: silent buffer around each Jamaat. Never a Hard Lock.
         for (p in prayers(date)) {

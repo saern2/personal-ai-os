@@ -27,7 +27,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
         Pill("SETUP")
         Text("Focus OS", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Your chief of staff needs a few Android permissions to see drift and lock distractions. Grant them now, or later in Settings.",
+            "Focus OS needs a few permissions to keep distracting apps closed while you work. Allow them now, or later in Settings.",
             color = OsColors.TextDim,
         )
         OsCard { PermissionChecklist() }
@@ -35,15 +35,15 @@ fun OnboardingScreen(onDone: () -> Unit) {
             Text("You cannot lock yourself out", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Phone, launcher and Settings are never blocked. Hard Lock runs only inside execution blocks, and the emergency gate always works offline.",
+                "Phone calls, your home screen and Settings are never blocked. Apps are only kept closed during your focus hours, and there is always a way through, even offline.",
                 color = OsColors.TextDim,
             )
         }
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text("Enter Command Center", style = MaterialTheme.typography.titleMedium)
+            Text("Get Started", style = MaterialTheme.typography.titleMedium)
         }
         Text(
-            "Demo Mode is on: the dashboard runs from your bundled operating profile until n8n is connected.",
+            "Practice Mode is on: the app runs with sample data until your server is connected.",
             color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall,
         )
     }

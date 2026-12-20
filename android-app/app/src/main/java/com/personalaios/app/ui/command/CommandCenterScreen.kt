@@ -1,16 +1,25 @@
 package com.personalaios.app.ui.command
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personalaios.app.data.remote.BlockDto
@@ -18,16 +27,15 @@ import com.personalaios.app.data.remote.QuotaDto
 import com.personalaios.app.data.schedule.ScheduleEngine
 import com.personalaios.app.ui.OsViewModel
 import com.personalaios.app.ui.components.OsCard
-import com.personalaios.app.ui.components.Pill
+import com.personalaios.app.ui.components.QuietChip
 import com.personalaios.app.ui.components.SectionLabel
-import com.personalaios.app.ui.components.lockColor
-import com.personalaios.app.ui.components.lockLabel
 import com.personalaios.app.ui.components.rememberPktNow
 import com.personalaios.app.ui.openUrl
 import com.personalaios.app.ui.theme.OsColors
 import com.personalaios.app.util.Pkt
 import java.time.LocalDateTime
 
+/** The Today tab: one status line, what to do right now, four goals, and a collapsed schedule. */
 @Composable
 fun CommandCenterScreen(vm: OsViewModel, onSubmitProof: () -> Unit) {
     val dashboard by vm.dashboard.collectAsStateWithLifecycle()
@@ -35,230 +43,204 @@ fun CommandCenterScreen(vm: OsViewModel, onSubmitProof: () -> Unit) {
     val stale by vm.stale.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val now = rememberPktNow()
-    val context = LocalContext.current
     val d = dashboard
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Command Center", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "${now.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }} · ${Pkt.format(now.toLocalTime())} PKT" +
-                        (d?.dayType?.takeIf { it.isNotBlank() }?.let { " · ${it.replace('_', ' ')}" } ?: ""),
-                    color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (demo) Pill("DEMO", OsColors.Warn)
-            if (stale && !demo) Pill("OFFLINE", OsColors.Bad)
-            IconButton(onClick = { vm.refresh(announce = true) }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = OsColors.TextDim)
-            }
-        }
-
-        StatusBanner(vm.engine, now, d?.powerState?.alert, d?.alignmentScore)
+        StatusPill(
+            text = statusLine(vm.engine, now),
+            tag = when {
+                demo -> "Practice"
+                stale -> "Offline"
+                else -> null
+            },
+            onClick = { vm.refresh(announce = true) },
+        )
 
         if (d == null) {
             OsCard {
-                Text(if (stale) "No data yet" else "Loading today…", style = MaterialTheme.typography.titleMedium)
+                Text(if (stale) "Nothing to show yet" else "Loading your day…", style = MaterialTheme.typography.titleMedium)
                 if (stale) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "n8n is not reachable and nothing is cached. Turn on Demo Mode in Settings, or check the connection.",
-                        color = OsColors.TextDim,
-                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("Your server cannot be reached. Turn on Practice Mode in Settings, or check your connection.", color = OsColors.TextDim)
                 }
             }
         } else {
+            RightNowCard(d.activeBlock, now, busy, onSubmitProof, onReplan = vm::replan)
 
-        SectionLabel("Today's mandatory quotas")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuotaCard("Snap Lenses", d.quotas.snapLenses, Modifier.weight(1f))
-            QuotaCard(
-                "Auto Emails", d.quotas.emailOutreach, Modifier.weight(1f),
-                actionLabel = if (busy == "outreach") "Starting…" else "1-Tap Launch",
-                actionEnabled = busy == null && d.quotas.emailOutreach.done < d.quotas.emailOutreach.target,
-                onAction = vm::launchOutreach,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuotaCard("Personalized DMs", d.quotas.dmOutreach, Modifier.weight(1f))
-            QuotaCard("Branding Posts", d.quotas.brandingPosts, Modifier.weight(1f))
-        }
-
-        SectionLabel("Active mission")
-        MissionCard(d.activeBlock, now, busy, onSubmitProof, onReplan = vm::replan)
-
-        SectionLabel("Prayer-anchored roadmap")
-        OsCard {
-            if (d.roadmap.isEmpty()) Text("No roadmap for today yet.", color = OsColors.TextDim)
-            d.roadmap.forEachIndexed { i, block ->
-                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = OsColors.Outline)
-                RoadmapRow(block, now, isActive = block.id == d.activeBlock?.id)
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(
-                onClick = { context.openUrl(d.sourceLinks.notionUrl) },
-                enabled = d.sourceLinks.notionUrl.isNotBlank(), modifier = Modifier.weight(1f),
-            ) { Text("Open Notion") }
-            OutlinedButton(
-                onClick = { context.openUrl(d.sourceLinks.sheetUrl) },
-                enabled = d.sourceLinks.sheetUrl.isNotBlank(), modifier = Modifier.weight(1f),
-            ) { Text("Open Sheet") }
-        }
-        Spacer(Modifier.height(8.dp))
-        }
-    }
-}
-
-@Composable
-private fun StatusBanner(engine: ScheduleEngine, now: LocalDateTime, serverAlert: String?, alignment: Int?) {
-    // Computed on the phone from the profile so it is live and correct with no network.
-    val power = engine.powerState(now)
-    val on = power.status == ScheduleEngine.POWER_ON
-    val next = Pkt.parse(power.nextChangePkt)
-    val alert = power.alert ?: serverAlert
-    OsCard(accent = true) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                SectionLabel("Prayer anchor")
-                Text(engine.anchorLabel(now), style = MaterialTheme.typography.titleMedium)
-            }
-            if (alignment != null) {
-                Column(horizontalAlignment = Alignment.End) {
-                    SectionLabel("Alignment")
-                    Text("$alignment", style = MaterialTheme.typography.headlineSmall, color = OsColors.VioletSoft)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GoalCard("Snap", d.quotas.snapLenses, Modifier.weight(1f))
+                    GoalCard(
+                        "Emails", d.quotas.emailOutreach, Modifier.weight(1f),
+                        chip = if (d.quotas.emailOutreach.done < d.quotas.emailOutreach.target) {
+                            if (busy == "outreach") "Starting…" else "Start"
+                        } else {
+                            null
+                        },
+                        chipEnabled = busy == null,
+                        onChip = vm::launchOutreach,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GoalCard("DMs", d.quotas.dmOutreach, Modifier.weight(1f))
+                    GoalCard("Posts", d.quotas.brandingPosts, Modifier.weight(1f))
                 }
             }
+
+            ScheduleSection(
+                blocks = d.roadmap,
+                activeId = ScheduleEngine.activeAt(d.roadmap, now.toLocalTime())?.id,
+                now = now,
+                notesUrl = d.sourceLinks.notionUrl.ifBlank { d.sourceLinks.sheetUrl },
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Pill(if (on) "POWER ON" else "LOAD-SHEDDING · BATTERY MODE", if (on) OsColors.Good else OsColors.Warn)
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** e.g. "After Isha · Power off until 11:45 PM". Computed on the phone, so it is right with no network. */
+private fun statusLine(engine: ScheduleEngine, now: LocalDateTime): String {
+    val power = engine.powerState(now)
+    val on = power.status == ScheduleEngine.POWER_ON
+    val until = power.nextChangePkt.takeIf { it.isNotBlank() }?.let { " until ${Pkt.format12(it)}" }.orEmpty()
+    return "${engine.anchorShort(now)} · Power ${if (on) "on" else "off"}$until"
+}
+
+@Composable
+private fun StatusPill(text: String, tag: String?, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f, fill = false)
+                .clip(RoundedCornerShape(50))
+                .background(OsColors.Panel)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(OsColors.Violet))
             Spacer(Modifier.width(10.dp))
-            if (next != null) {
-                Text(
-                    "${if (on) "Blackout" else "Power back"} in ${Pkt.countdown(Pkt.minutesUntil(next, now.toLocalTime()))} · ${power.nextChangePkt}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (!alert.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(alert, color = OsColors.Warn, style = MaterialTheme.typography.bodySmall)
+        if (tag != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(tag, color = OsColors.TextDim, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
 
 @Composable
-private fun QuotaCard(
-    title: String,
+private fun RightNowCard(block: BlockDto?, now: LocalDateTime, busy: String?, onSubmitProof: () -> Unit, onReplan: (String) -> Unit) {
+    val window = block?.window()
+    val time = now.toLocalTime()
+    val running = window?.contains(time) == true
+    OsCard(accent = true) {
+        SectionLabel(if (block == null || running) "Right now" else "Up next")
+        Spacer(Modifier.height(12.dp))
+        Text(block?.title ?: "Nothing scheduled", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            when {
+                window == null -> "Rest, or get ahead on tomorrow."
+                running -> "${Pkt.countdown(Pkt.minutesUntil(window.end, time))} left"
+                time.isBefore(window.start) -> "Starts in ${Pkt.countdown(Pkt.minutesUntil(window.start, time))}"
+                else -> "Finished"
+            },
+            color = OsColors.VioletSoft, style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onSubmitProof, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Text("Add Proof", style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuietChip(if (busy == "replan_power_low") "Updating…" else "No Light", onClick = { onReplan("power_low") }, enabled = busy == null)
+            QuietChip(if (busy == "replan_uni_free_gap") "Updating…" else "Free Hour", onClick = { onReplan("uni_free_gap") }, enabled = busy == null)
+        }
+    }
+}
+
+@Composable
+private fun GoalCard(
+    label: String,
     quota: QuotaDto,
     modifier: Modifier = Modifier,
-    actionLabel: String? = null,
-    actionEnabled: Boolean = true,
-    onAction: () -> Unit = {},
+    chip: String? = null,
+    chipEnabled: Boolean = true,
+    onChip: () -> Unit = {},
 ) {
     val done = quota.target > 0 && quota.done >= quota.target
     OsCard(modifier) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = OsColors.TextDim)
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                "${quota.done}", style = MaterialTheme.typography.headlineMedium,
-                color = if (done) OsColors.Good else OsColors.Text,
-            )
-            Text("/${quota.target}", style = MaterialTheme.typography.titleMedium, color = OsColors.TextDim, modifier = Modifier.padding(bottom = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 34.dp)) {
+            Text(label, color = OsColors.TextDim, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (chip != null) QuietChip(chip, onClick = onChip, enabled = chipEnabled)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "${quota.done}/${quota.target}",
+            style = MaterialTheme.typography.headlineSmall,
+            color = if (done) OsColors.Good else OsColors.Text,
+        )
+        Spacer(Modifier.height(12.dp))
         LinearProgressIndicator(
             progress = { if (quota.target > 0) (quota.done.toFloat() / quota.target).coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.fillMaxWidth().height(6.dp),
+            modifier = Modifier.fillMaxWidth().height(4.dp),
             color = if (done) OsColors.Good else OsColors.Violet,
             trackColor = OsColors.Outline,
         )
-        if (actionLabel != null) {
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onAction, enabled = actionEnabled, modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-            ) { Text(actionLabel, maxLines = 1) }
-        }
-    }
-}
-
-private fun timing(block: BlockDto, now: LocalDateTime): String {
-    val w = block.window() ?: return ""
-    val t = now.toLocalTime()
-    return when {
-        w.contains(t) -> "${Pkt.countdown(Pkt.minutesUntil(w.end, t))} left"
-        t.isBefore(w.start) -> "starts in ${Pkt.countdown(Pkt.minutesUntil(w.start, t))}"
-        else -> "ended"
     }
 }
 
 @Composable
-private fun MissionCard(block: BlockDto?, now: LocalDateTime, busy: String?, onSubmitProof: () -> Unit, onReplan: (String) -> Unit) {
-    OsCard(accent = true) {
-        if (block == null) {
-            Text("Nothing scheduled right now", style = MaterialTheme.typography.titleMedium)
-            Text("Rest, or pull tomorrow forward.", color = OsColors.TextDim)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill(lockLabel(block.lockMode), lockColor(block.lockMode))
-                Spacer(Modifier.width(8.dp))
-                Text("${block.startPkt}–${block.endPkt} · ${timing(block, now)}", color = OsColors.VioletSoft, style = MaterialTheme.typography.bodyMedium)
+private fun ScheduleSection(blocks: List<BlockDto>, activeId: String?, now: LocalDateTime, notesUrl: String) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    OsCard {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Today's Schedule", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (open) "Hide schedule" else "Show schedule",
+                tint = OsColors.TextDim,
+            )
+        }
+        AnimatedVisibility(visible = open) {
+            Column {
+                Spacer(Modifier.height(12.dp))
+                if (blocks.isEmpty()) Text("No schedule for today yet.", color = OsColors.TextDim)
+                blocks.forEach { block ->
+                    val past = block.window()?.end?.let { !it.isAfter(now.toLocalTime()) } == true
+                    val active = block.id == activeId
+                    Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            Pkt.format12(block.startPkt),
+                            modifier = Modifier.width(84.dp),
+                            color = if (active) OsColors.VioletSoft else OsColors.TextDim,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            block.title,
+                            modifier = Modifier.weight(1f),
+                            color = if (past && !active) OsColors.TextDim else OsColors.Text,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (notesUrl.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(onClick = { context.openUrl(notesUrl) }, contentPadding = PaddingValues(0.dp)) { Text("Open Full Notes") }
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(block.title, style = MaterialTheme.typography.titleLarge)
-            if (block.nextAction.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(block.nextAction, style = MaterialTheme.typography.bodyLarge)
-            }
-            if (block.proofRequired.isNotBlank() && !block.proofRequired.equals("none", ignoreCase = true)) {
-                Spacer(Modifier.height(8.dp))
-                Text("Proof: ${block.proofRequired}", color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
-            }
         }
-        Spacer(Modifier.height(14.dp))
-        Button(onClick = onSubmitProof, modifier = Modifier.fillMaxWidth()) { Text("Submit Proof", fontWeight = FontWeight.SemiBold) }
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { onReplan("power_low") }, enabled = busy == null, modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) { Text(if (busy == "replan_power_low") "Replanning…" else "No Light / Swap", maxLines = 1) }
-            OutlinedButton(
-                onClick = { onReplan("uni_free_gap") }, enabled = busy == null, modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) { Text(if (busy == "replan_uni_free_gap") "Replanning…" else "1-Hr Free Gap", maxLines = 1) }
-        }
-    }
-}
-
-@Composable
-private fun RoadmapRow(block: BlockDto, now: LocalDateTime, isActive: Boolean) {
-    val past = block.window()?.end?.let { !it.isAfter(now.toLocalTime()) } == true
-    val color = when {
-        isActive -> OsColors.Text
-        past -> OsColors.TextDim.copy(alpha = 0.6f)
-        else -> OsColors.Text
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(64.dp)) {
-            Text(block.startPkt, color = if (isActive) OsColors.VioletSoft else color, fontWeight = FontWeight.SemiBold)
-            Text(block.endPkt, color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(block.title, color = color, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal)
-            if (block.anchor.isNotBlank()) Text(block.anchor, color = OsColors.TextDim, style = MaterialTheme.typography.bodySmall)
-        }
-        if (block.isHard || block.isSoft) Pill(if (block.isHard) "HARD" else "SOFT", lockColor(block.lockMode))
     }
 }

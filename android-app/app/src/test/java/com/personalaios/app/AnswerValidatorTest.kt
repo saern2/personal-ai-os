@@ -43,6 +43,21 @@ class AnswerValidatorTest {
     }
 
     @Test
+    fun eachStepIsCheckedOnItsOwn() {
+        assertEquals(5, AnswerValidator.STEPS)
+        for (step in 0 until AnswerValidator.STEPS) {
+            assertTrue("step $step should pass", AnswerValidator.stepErrors(step, good).isEmpty())
+            assertTrue("step $step should fail when empty", AnswerValidator.stepErrors(step, GateAnswers()).isNotEmpty())
+        }
+        // A later step being empty must not hold up an earlier one.
+        assertTrue(AnswerValidator.stepErrors(0, GateAnswers(task = good.task)).isEmpty())
+        assertEquals(2, AnswerValidator.stepErrors(3, GateAnswers()).size)
+        // All steps together are exactly the full validation.
+        val partial = good.copy(category = null, stopSignal = "")
+        assertEquals(AnswerValidator.validate(partial), (0 until AnswerValidator.STEPS).flatMap { AnswerValidator.stepErrors(it, partial) })
+    }
+
+    @Test
     fun wireFormatHasFiveAnswers() {
         val wire = good.toWire()
         assertEquals(5, wire.size)

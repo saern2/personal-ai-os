@@ -74,7 +74,7 @@ class TelemetrySyncWorker(context: Context, params: WorkerParameters) : Coroutin
                 Notifications.ensureChannels(applicationContext)
                 Notifications.post(
                     applicationContext, Notifications.ID_DRIFT, Notifications.CH_COACH,
-                    "Drift alert", listOf(alert.message, alert.suggestedAction).filter { it.isNotBlank() }.joinToString(" "),
+                    "Heads up", listOf(alert.message, alert.suggestedAction).filter { it.isNotBlank() }.joinToString(" "),
                     high = true,
                 )
             }
