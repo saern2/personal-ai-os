@@ -45,24 +45,24 @@ class OverlayController(
     fun showSoft(pkg: String, label: String, block: BlockDto?) {
         val m = mode
         if (m is OverlayMode.Soft && m.pkg == pkg) return
-        setMode(OverlayMode.Soft(pkg, label, block))
+        switchTo(OverlayMode.Soft(pkg, label, block))
     }
 
     fun showHard(pkg: String, label: String, block: BlockDto?) {
         val m = mode
         // Keep an open gate or lock for the same app; do not reset the user's typing.
         if (m != null && m.pkg == pkg && (m is OverlayMode.Hard || m is OverlayMode.Gate)) return
-        setMode(OverlayMode.Hard(pkg, label, block))
+        switchTo(OverlayMode.Hard(pkg, label, block))
     }
 
     fun openGate() {
         val m = mode as? OverlayMode.Hard ?: return
-        setMode(OverlayMode.Gate(m.pkg, m.label, newGate(m.pkg, m.label, m.block, isTest = false)))
+        switchTo(OverlayMode.Gate(m.pkg, m.label, newGate(m.pkg, m.label, m.block, isTest = false)))
     }
 
     /** Dry run from the Discipline tab: full gate, no pass granted, nothing logged. */
     fun showTestGate() {
-        setMode(OverlayMode.Gate(context.packageName, "Test App", newGate(context.packageName, "Test App", c.store.activeBlockNow(), isTest = true)))
+        switchTo(OverlayMode.Gate(context.packageName, "Test App", newGate(context.packageName, "Test App", c.store.activeBlockNow(), isTest = true)))
     }
 
     private fun newGate(pkg: String, label: String, block: BlockDto?, isTest: Boolean) = GateController(
@@ -106,7 +106,7 @@ class OverlayController(
         detach()
     }
 
-    private fun setMode(newMode: OverlayMode) {
+    private fun switchTo(newMode: OverlayMode) {
         val old = mode
         if (old is OverlayMode.Gate && old.controller !== (newMode as? OverlayMode.Gate)?.controller) old.controller.close()
         mode = newMode
