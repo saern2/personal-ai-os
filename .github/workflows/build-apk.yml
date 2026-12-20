@@ -36,6 +36,10 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x gradlew
 
+      - name: Validate n8n workflows
+        working-directory: .
+        run: python3 n8n-workflows/scripts/validate_workflows.py
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 

@@ -9,3 +9,10 @@ captures/
 .kotlin/
 *.apk
 *.aab
+
+# Python
+__pycache__/
+*.pyc
+
+# n8n workflow copies with real values filled in
+n8n-workflows/dist/

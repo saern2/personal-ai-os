@@ -26,6 +26,9 @@ interface BlockedAppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(entity: BlockedAppEntity)
 
+    @Query("SELECT packageName FROM blocked_apps")
+    suspend fun packages(): List<String>
+
     @Query("DELETE FROM blocked_apps WHERE packageName = :pkg")
     suspend fun remove(pkg: String)
 }

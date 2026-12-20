@@ -16,7 +16,7 @@ All builds are signed with the same debug key, so a new APK installs over the ol
 1. Walk the permission checklist. If a switch shows "Restricted setting", open App info, tap the ⋮ menu and choose "Allow restricted settings".
 2. Practice Mode is on by default: the app runs on the phone from `context/operating_profile.json`.
 3. In **Block**, choose the apps to block, then tap **Test Block Screen** to try the block screen and the 5 unlock questions without blocking anything.
-4. When n8n is ready, open **Settings > AI & Server Setup**, enter the server address and access key, tap **Test Connection**, and turn Practice Mode off.
+4. Set up the server with the 5-minute checklist in [`n8n-workflows/README.md`](n8n-workflows/README.md), then open **Settings > AI & Server Setup**, enter the server address, access key and your AI key (OpenRouter or Claude), tap **Test Connection**, and turn Practice Mode off.
 
 ## Safety
 

@@ -47,6 +47,7 @@ class TelemetrySyncWorker(context: Context, params: WorkerParameters) : Coroutin
 
         // Push the queue, oldest first. Stop at the first failure and keep the rest for next hour.
         val logDao = c.db.unlockLogDao()
+        val blocked = runCatching { c.db.blockedAppDao().packages() }.getOrDefault(emptyList())
         for (batch in dao.pending()) {
             val logs = logDao.unsynced()
             val request = runCatching { OsJson.decodeFromString(TelemetrySyncRequest.serializer(), batch.json) }.getOrNull()
@@ -55,6 +56,7 @@ class TelemetrySyncWorker(context: Context, params: WorkerParameters) : Coroutin
                 continue
             }
             val body = request.copy(
+                blockedPackages = blocked,
                 unlockLogs = logs.map {
                     UnlockLogDto(
                         atPkt = it.atPkt, appPackage = it.appPackage, appName = it.appName, blockId = it.blockId,

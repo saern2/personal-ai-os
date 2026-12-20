@@ -158,6 +158,8 @@ data class TelemetrySyncRequest(
     val apps: List<AppUsageDto> = emptyList(),
     /** Emergency-unlock decisions made offline or forced, queued for the evening audit. */
     val unlockLogs: List<UnlockLogDto> = emptyList(),
+    /** Packages the user chose to block, so the server counts distraction minutes against the same list. */
+    val blockedPackages: List<String> = emptyList(),
 )
 
 @Serializable

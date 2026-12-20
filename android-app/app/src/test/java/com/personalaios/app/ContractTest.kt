@@ -1,10 +1,15 @@
 package com.personalaios.app
 
+import com.personalaios.app.data.remote.ApiKeyRequest
+import com.personalaios.app.data.remote.AppUsageDto
 import com.personalaios.app.data.remote.DashboardDto
 import com.personalaios.app.data.remote.OsJson
 import com.personalaios.app.data.remote.ProofSubmitRequest
+import com.personalaios.app.data.remote.TelemetrySyncRequest
+import com.personalaios.app.data.remote.TelemetrySyncResponse
 import com.personalaios.app.data.remote.UnlockEvaluateRequest
 import com.personalaios.app.data.remote.UnlockEvaluateResponse
+import com.personalaios.app.data.remote.UnlockLogDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +31,39 @@ class ContractTest {
         )
         for (key in listOf("\"app_package\"", "\"app_name\"", "\"remaining_quotas\"", "\"snap_lenses\"", "\"answers\"")) {
             assertTrue("$key missing in $unlock", unlock.contains(key))
+        }
+    }
+
+    @Test
+    fun usageSyncCarriesBlockedPackagesAndQueuedLogs() {
+        val body = OsJson.encodeToString(
+            TelemetrySyncRequest.serializer(),
+            TelemetrySyncRequest(
+                windowStartPkt = "2026-12-21 20:00", windowEndPkt = "2026-12-21 21:00", batteryPercent = 64, unlockCount = 9,
+                apps = listOf(AppUsageDto("com.instagram.android", "Instagram", 1380, 4)),
+                unlockLogs = listOf(UnlockLogDto(atPkt = "2026-12-21 20:41", appPackage = "p", decision = "FORCED", mode = "offline")),
+                blockedPackages = listOf("com.instagram.android"),
+            ),
+        )
+        for (key in listOf(
+            "\"window_start_pkt\"", "\"window_end_pkt\"", "\"battery_percent\"", "\"unlock_count\"", "\"apps\"",
+            "\"foreground_seconds\"", "\"launch_count\"", "\"unlock_logs\"", "\"at_pkt\"", "\"approved_minutes\"",
+            "\"blocked_packages\":[\"com.instagram.android\"]",
+        )) {
+            assertTrue("$key missing in $body", body.contains(key))
+        }
+        val reply = OsJson.decodeFromString(
+            TelemetrySyncResponse.serializer(),
+            """{"status":"ok","drift_alert":{"message":"23 minutes went to Instagram.","suggested_action":"Close it."}}""",
+        )
+        assertEquals("Close it.", reply.driftAlert?.suggestedAction)
+    }
+
+    @Test
+    fun apiKeyRequestKeepsItsWireName() {
+        val body = OsJson.encodeToString(ApiKeyRequest.serializer(), ApiKeyRequest("sk-or-v1-x", "f", "s"))
+        for (key in listOf("\"claude_api_key\"", "\"fast_model_id\"", "\"strategic_model_id\"")) {
+            assertTrue("$key missing in $body", body.contains(key))
         }
     }
 

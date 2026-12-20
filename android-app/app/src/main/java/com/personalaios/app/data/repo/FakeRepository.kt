@@ -3,6 +3,7 @@ package com.personalaios.app.data.repo
 import com.personalaios.app.data.prefs.AppPrefs
 import com.personalaios.app.data.profile.OperatingProfile
 import com.personalaios.app.data.remote.AdjustmentDto
+import com.personalaios.app.data.remote.AiKey
 import com.personalaios.app.data.remote.ApiKeyRequest
 import com.personalaios.app.data.remote.ApiKeyResponse
 import com.personalaios.app.data.remote.BlockDto
@@ -219,9 +220,8 @@ class FakeRepository(
 
     override suspend fun saveApiKey(request: ApiKeyRequest): ApiKeyResponse {
         delay(400)
-        val key = request.claudeApiKey.trim()
-        val ok = key.startsWith("sk-ant-") && key.length >= 20
-        return ApiKeyResponse(saved = ok, maskedKey = if (ok) "sk-ant-…${key.takeLast(4)}" else "")
+        val masked = AiKey.mask(request.claudeApiKey)
+        return ApiKeyResponse(saved = masked.isNotEmpty(), maskedKey = masked)
     }
 
     override suspend fun coachDecision(request: CoachDecisionRequest): CoachDecisionResponse {

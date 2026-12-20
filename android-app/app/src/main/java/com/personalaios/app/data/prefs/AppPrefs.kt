@@ -1,5 +1,6 @@
 package com.personalaios.app.data.prefs
 
+import com.personalaios.app.data.remote.AiKey
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,7 +69,7 @@ class AppPrefs(context: Context) {
         const val STRATEGIC = "strategic_model_id"
         const val LAST_TELEMETRY = "last_telemetry"
         // Editable defaults only; the values in use live in n8n config.
-        const val DEFAULT_FAST = "claude-haiku-5-5"
-        const val DEFAULT_STRATEGIC = "claude-sonnet-5-5"
+        const val DEFAULT_FAST = AiKey.ANTHROPIC_FAST
+        const val DEFAULT_STRATEGIC = AiKey.ANTHROPIC_STRATEGIC
     }
 }

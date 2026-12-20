@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personalaios.app.data.local.BlockedAppEntity
 import com.personalaios.app.data.remote.ApiFactory
+import com.personalaios.app.data.remote.AiKey
 import com.personalaios.app.data.remote.ApiKeyRequest
 import com.personalaios.app.data.remote.NotConfiguredException
 import com.personalaios.app.data.remote.ProofSubmitRequest
@@ -148,8 +149,8 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun saveApiKey(key: String, fastModel: String, strategicModel: String, onSaved: () -> Unit) = run("save_key") {
         val k = key.trim()
-        if (!k.startsWith("sk-ant-")) {
-            say("That does not look like a Claude API key (sk-ant-…).")
+        if (!AiKey.isAccepted(k)) {
+            say("That does not look like an OpenRouter (sk-or-v1-…) or Claude (sk-ant-…) key.")
             return@run
         }
         if (fastModel.isBlank() || strategicModel.isBlank()) {
@@ -164,7 +165,7 @@ class OsViewModel(private val c: AppContainer) : ViewModel() {
             say("Key saved: ${res.maskedKey}")
             onSaved()
         } else {
-            say("That key was not accepted by Anthropic.")
+            say("That key was not accepted. Check it and try again.")
         }
     }
 

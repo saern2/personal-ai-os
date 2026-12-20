@@ -16,12 +16,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personalaios.app.BuildConfig
+import com.personalaios.app.data.remote.AiKey
 import com.personalaios.app.ui.OsViewModel
 import com.personalaios.app.ui.components.OsCard
 import com.personalaios.app.ui.components.SectionLabel
 import com.personalaios.app.ui.theme.OsColors
 
-/** All technical settings: the n8n server connection, the Claude key and the two model names. */
+/** All technical settings: the n8n server connection, the AI key (OpenRouter or Claude) and the two model names. */
 @Composable
 fun ServerSetupScreen(vm: OsViewModel, onBack: () -> Unit) {
     val busy by vm.busy.collectAsStateWithLifecycle()
@@ -80,7 +81,7 @@ fun ServerSetupScreen(vm: OsViewModel, onBack: () -> Unit) {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionLabel("Claude")
+            SectionLabel("AI")
             OsCard {
                 Text(
                     "Your key is sent securely to your server and kept there. It is never stored on this phone.",
@@ -88,9 +89,16 @@ fun ServerSetupScreen(vm: OsViewModel, onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
-                    value = apiKey, onValueChange = { apiKey = it.trim() }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Claude API key") },
-                    placeholder = { Text(maskedKey.ifBlank { "sk-ant-..." }) },
+                    value = apiKey,
+                    onValueChange = {
+                        apiKey = it.trim()
+                        // An OpenRouter key needs OpenRouter-style model names; only untouched defaults are swapped.
+                        fastModel = AiKey.suggestModel(apiKey, fastModel, fast = true)
+                        strategicModel = AiKey.suggestModel(apiKey, strategicModel, fast = false)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("AI API Key (OpenRouter or Claude)") },
+                    placeholder = { Text(maskedKey.ifBlank { "sk-or-v1-... or sk-ant-..." }) },
                     singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
