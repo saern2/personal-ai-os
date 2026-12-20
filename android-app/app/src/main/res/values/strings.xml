@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Focus OS</string>
+    <string name="device_admin_label">Focus OS uninstall protection</string>
+    <string name="device_admin_description">Stops a quick uninstall of Focus OS during your focus hours. You can turn it off any time outside them.</string>
+</resources>

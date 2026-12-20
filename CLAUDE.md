@@ -21,10 +21,13 @@ Non-negotiable engineering & UX rules:
   - `SYSTEM_ALERT_WINDOW`: Full-screen Hard Lock overlays, distraction-app check-ins, and the 5-Question Emergency Unlock Gate.
   - `DeviceAdminReceiver`: Prevents impulsive uninstalls during active focus blocks.
 - Backend (`/n8n-workflows`): Existing self-hosted n8n VPS (no separate backend server).
-  - Storage: n8n Data Tables for operational state + Notion / Google Sheets for full logs and link-backs.
-  - AI Provider (BYOK): Anthropic Claude API. User enters key in APK Settings -> sent over HTTPS to n8n -> stored on VPS until rotated. Never call Anthropic directly from the APK.
+  - LEGACY N8N RULE: the VPS runs an old n8n 1.x that cannot be updated. Use ONLY these nodes at these exact `typeVersion`s: `webhook` 2, `respondToWebhook` 1.1, `httpRequest` 4.2, `code` 2, `scheduleTrigger` 1.2, `manualTrigger` 1, `if` 2, `googleSheets` 4.5. Never use `dataTable`, newer node versions, or newer-only fields/expressions. `scripts/validate_workflows.py` enforces this.
+  - Storage: ONE Google Spreadsheet (`Personal AI OS`) with 5 tabs: `os_settings`, `os_daily_state`, `os_telemetry`, `os_unlock_logs`, `os_playbooks` (nested JSON stored as text, each cell under 50,000 characters). No n8n Data Tables. Placeholders: `REPLACE_WITH_GOOGLE_SHEET_ID`, `REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL`, `REPLACE_WITH_APP_BEARER_TOKEN`.
+  - Workflows are generated: edit `n8n-workflows/src/**` and run `scripts/build_workflows.py`; never hand-edit the three JSON files.
+  - AI Provider (BYOK, OpenRouter first): n8n picks the provider from the key prefix. `sk-or-v1-` -> OpenRouter (`/api/v1/key` to validate, `/api/v1/chat/completions` to run). `sk-ant-` -> Anthropic (`/v1/messages`, `anthropic-version: 2023-06-01`). User enters the key in APK Settings -> sent over HTTPS to n8n -> stored in `os_settings` until rotated. Never call an AI provider directly from the APK.
+  - Every AI call has a deterministic fallback in code, so an endpoint never fails because the model is down or replies badly.
   - Configurable Tiered Models (never hardcode brittle IDs): Store `fast_model_id` (latest Claude Haiku tier for 5-Q unlock grading, vision proof checks, quick nudges) and `strategic_model_id` (latest Claude Sonnet tier for Morning Roadmap, Live Replanning, Evening Telemetry Audit, Weekly Strategy) in n8n config.
-  - Prompt Caching: Use n8n HTTP Request node to Anthropic API with `cache_control: {"type": "ephemeral"}` on the static system prompt + `operating_profile.json` + distilled playbook summary.
+  - Prompt Caching: `cache_control: {"type": "ephemeral"}` on the static system block (style rules + `operating_profile.json` + distilled playbook summary) for Anthropic keys and for `anthropic/*` models on OpenRouter.
 
 ## 3. Operating Context (Ground Truth in `context/operating_profile.json`)
 - Location & Timezone: Latifabad, Hyderabad, Sindh, Pakistan (`Asia/Karachi`, PKT).
@@ -58,6 +61,12 @@ Non-negotiable engineering & UX rules:
   - Knowledge Base (`/knowledge-base`): Distill raw books, HBS frameworks, and psychology files into structured JSON Playbook Cards (`trigger`, `framework`, `source`, `diagnostic_question`, `prescribed_action`). Never dump raw PDFs into prompts.
 
 ## 5. Android APK 4-Tab UI Specification
+- UI NAMING & COPY RULE (supersedes the labels used in the rest of this section):
+  - The four tabs are named `Today`, `Block`, `Coach`, `Settings`.
+  - Plain English only on every user-facing screen, overlay and notification. Never show: "Telemetry", "Hard Lock", "Soft Friction", "Alignment Score", "Enforcer", "Gate", "Bearer Token", "Webhook", or raw Android permission/class names.
+  - Use instead: "Focus Shield" (the blocker), "Focus Hours" (strict blocking windows), "Daily Score", "Practice Mode" (Demo/Seed Mode), "App usage access", "Lock screen display", "Uninstall protection", "Add Proof", "Go Back", "I really need this app".
+  - Minimal layout: `Today` shows one status pill, a "Right Now" card, a 2x2 goals grid and a collapsed `Today's Schedule`. The 5 unlock questions are shown one at a time (`Step 1 of 5`). All technical fields live on `Settings > AI & Server Setup`.
+  - Enforced by `CopyTest` in the Android unit tests. API field names and code identifiers are unchanged.
 - Tab 1 — Command Center (Home):
   - Status Banner: Current Prayer Anchor + Live Power Status (`Power ON` / `Load-Shedding Battery Mode` + countdown to next power transition).
   - 4 Mandatory Quota Progress Cards: Snap Lenses (X/20), Auto Emails (X/60 + 1-Tap Launch button), Personalized DMs (X/20), Branding Posts (X/4).
@@ -80,7 +89,7 @@ Non-negotiable engineering & UX rules:
   - Each card displays Alignment Score, exact screen drift breakdown, framework insight, Recommended Rule Adjustment (Apply/Dismiss), and `Preview / Open Full Link` button (Notion/Sheet URL).
 - Tab 4 — Brain & Settings:
   - n8n Base Webhook URL + Bearer Token + Test Connection button.
-  - BYOK Claude API Key input (masked `sk-ant-...`), saves via `PUT /webhook/os/settings/api-key`, plus `fast_model_id` and `strategic_model_id` fields.
+  - BYOK "AI API Key (OpenRouter or Claude)" input (masked `sk-or-v1-...` / `sk-ant-...`), saves via `PUT /webhook/os/settings/api-key`, plus `fast_model_id` and `strategic_model_id` fields.
   - Local Demo/Seed Mode toggle (reads `operating_profile.json` so Pixel UI & blocker can be tested before n8n is wired).
   - Android Permission Health Checklist (`UsageStats`, `Overlay`, `DeviceAdmin`, `Ignore Battery Optimizations`).
 
@@ -92,12 +101,13 @@ All endpoints require header `Authorization: Bearer <USER_APP_TOKEN>` and JSON b
 4. `POST /webhook/os/proof/submit` -> Sends `block_id`, `quota_key`, `increment_by`, `note`, `image_base64_optional`. Returns `verified`, `updated_quota`, `coach_note`, `unlock_granted`, `record_url`.
 5. `POST /webhook/os/trigger/outreach` -> Fires existing morning 60-email workflow. Returns `started`, `run_id`, `tracking_url`.
 6. `POST /webhook/os/replan/live` -> Sends `trigger_reason` (`power_low`, `missed_block`, `uni_free_gap`, `manual`), `current_time_pkt`, `battery_percent`. Returns updated `active_block`, `roadmap[]`, and `source_links`.
-7. `PUT /webhook/os/settings/api-key` -> Sends `claude_api_key`, `fast_model_id`, `strategic_model_id`. Validates with Anthropic, persists on n8n, returns `saved`, `masked_key`.
-8. `POST /webhook/os/coach/decision` -> Sends `report_id`, `adjustment_id`, `action` (`ACCEPT` or `REJECT`). Returns updated lock/schedule rules.
+7. `PUT /webhook/os/settings/api-key` -> Sends `claude_api_key` (field name kept for both providers; value is an OpenRouter or Anthropic key), `fast_model_id`, `strategic_model_id`. Validates with the provider that matches the key prefix, persists in `os_settings`, returns `saved`, `masked_key`.
+8. `POST /webhook/os/coach/decision` -> Sends `report_id`, `adjustment_id`, `action` (`ACCEPT` or `REJECT`). Returns `status`, `roadmap[]`, `message`; accepted changes are stored in `os_settings.active_rule_overrides_json` and applied by the next morning run.
+- Ground truth for every field is `android-app/.../data/remote/Dtos.kt` + `OsApi.kt`. Additions already in the app: `coach_reports[]` on #1, `unlock_logs[]` and `blocked_packages[]` on #2. An invalid or missing token returns HTTP `401` `{"error":"unauthorized"}`.
 
 ## 7. Phased MVP Build Order & Coding Rules
 - Phase 1: Scaffold `/android-app` (Native Kotlin + Jetpack Compose + Room + Retrofit + Dark Black/Violet UI + Permission Onboarding + Local Demo/Seed Mode) AND `.github/workflows/build-apk.yml`. Verify green APK build in GitHub Actions.
 - Phase 2: Foreground app watcher service (polls only when screen is ON to save battery), offline Room lock rules, `SYSTEM_ALERT_WINDOW` Hard Lock + 5-Question Gate (45s timer + 180s offline failsafe), `DeviceAdminReceiver`, and 15:45 Power Charge Alert.
-- Phase 3: Export importable n8n workflow JSONs in `/n8n-workflows` covering all 8 endpoints, Data Tables, Aladhan prayer sync, Anthropic Prompt Caching HTTP nodes, and Notion/Google Sheets link-backs.
+- Phase 3: Three importable, legacy-safe n8n workflow JSONs in `/n8n-workflows` (`01_daily_engine_crons`: 04:15 morning plan + 23:15 evening review; `02_apk_core_api`: dashboard, api-key, telemetry, coach decision; `03_apk_active_ai_api`: unlock, proof, replan, outreach), Google Sheets storage with `scripts/init_google_sheet.gs`, Aladhan prayer sync, OpenRouter/Anthropic calls with prompt caching, and `scripts/validate_workflows.py` run in CI.
 - Phase 4: Build `/knowledge-base` distillation script to convert raw books/routines into JSON Playbook Cards and load them into n8n.
 - Security rule: Never log raw API keys, auth tokens, or personal screen contents to Logcat. Keep `FakeRepository` cleanly isolated behind the Demo Mode toggle.
