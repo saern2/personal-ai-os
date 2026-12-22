@@ -84,15 +84,19 @@ export function openTemplate(dir, { ignoreInputs = false, saveAsSwitches = true 
     };
     const model = { log: [] };
     const md5 = (f) => (nfs.existsSync(f) ? createHash('md5').update(nfs.readFileSync(f)).digest('hex') : '');
+    let details;
     const project = {
         projectFile: new FakePath(path.join(dir, 'Template.esproj')),
         get projectDirectory() { return new FakePath(path.dirname(this.projectFile.s)); },
         get assetsDirectory() { return this.projectDirectory.appended(new FakePath('Assets')); },
         scene: { findComponents: () => [ignoreInputs ? Object.freeze({ ...component }) : component, { inputNames: ['tweenPrefab'] }] },
-        metaInfo: {
-            lensName: 'Beluga cat meme',
-            setIcon: (p) => nfs.copyFileSync(p.s, path.join(project.projectDirectory.s, 'icon.png')),
-            setVideoPreview: (p) => nfs.copyFileSync(p.s, path.join(project.projectDirectory.s, 'preview.mp4')),
+        // Like the real editor, this hands out a copy that has to be stored back.
+        get metaInfo() { return { ...details }; },
+        set metaInfo(m) { details = { ...m }; },
+        startDetails: {
+            lensName: 'Beluga cat meme', icon: '', video: '',
+            setIcon(p) { const f = path.join(project.projectDirectory.s, 'icon.png'); nfs.copyFileSync(p.s, f); this.icon = md5(f); },
+            setVideoPreview(p) { const f = path.join(project.projectDirectory.s, 'preview.mp4'); nfs.copyFileSync(p.s, f); this.video = md5(f); },
         },
         assetManager: {
             remove: (p) => model.log.push(`removed ${p}`),
@@ -107,7 +111,7 @@ export function openTemplate(dir, { ignoreInputs = false, saveAsSwitches = true 
             const d = this.projectDirectory.s;
             nfs.mkdirSync(path.join(d, 'Assets'), { recursive: true });
             nfs.writeFileSync(path.join(d, 'Assets/Scene.scene'), SCENE(this.scene.findComponents()[0]));
-            nfs.writeFileSync(this.projectFile.s, `metaInfo:\n  lensName: ${this.metaInfo.lensName}\n  iconHash: ${md5(path.join(d, 'icon.png')) || '""'}\n  videoPreviewHash: ${md5(path.join(d, 'preview.mp4')) || '""'}\n`);
+            nfs.writeFileSync(this.projectFile.s, `metaInfo:\n  lensName: ${details.lensName}\n  iconHash: ${details.icon || '""'}\n  videoPreviewHash: ${details.video || '""'}\n`);
         },
         saveTo(p) {
             const from = this.projectFile;
@@ -116,6 +120,7 @@ export function openTemplate(dir, { ignoreInputs = false, saveAsSwitches = true 
             if (!saveAsSwitches) this.projectFile = from;
         },
     };
+    details = { ...project.startDetails };
     model.project = project;
     model.openProject = (p) => { model.log.push('opened copy'); project.projectFile = p; };
     project.save();

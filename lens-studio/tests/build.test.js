@@ -30,7 +30,6 @@ test('builds a complete lens and leaves the template alone', async () => {
     assert.match(readFileSync(join(t.dir, 'Sad Cat/Sad Cat.esproj'), 'utf8'), /lensName: Sad Cat/);
     assert.equal(t.studio.input.sourcePath, t.job.photo);
     assert.deepEqual([t.studio.viewport.x, t.studio.viewport.y, t.studio.ms], [720, 1280, 5000]);
-    assert.equal(t.studio.upscale, 1280);
     assert.ok(t.studio.disposed);
     assert.deepEqual(t.model.log, ['removed old.png']);
 
@@ -51,6 +50,14 @@ test('tries the second method when the first gets no answer', async () => {
     const r = await t.run();
     assert.deepEqual(r.problems, []);
     assert.match(r.log.join(), /method 1: video failed: no answer.*method 2: video recorded/);
+});
+
+test('says when the photo is what stops the recording', async () => {
+    const t = setup();
+    t.studio.hangs = 2;
+    const r = await t.run();
+    assert.match(r.problems.join(), /not with your preview photo/);
+    assert.equal(r.video, null);
 });
 
 test('a preview that never answers ends with a report, and a hand-made video finishes the lens', async () => {

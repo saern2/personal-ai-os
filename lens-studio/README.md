@@ -6,11 +6,11 @@ Written for Lens Studio 5.26 on Windows. It uses only Lens Studio's own plugin f
 
 ## Install
 
-1. Copy the `plugin` folder to `D:\LensPlugins\Lens Builder`, so that `module.json` is at `D:\LensPlugins\Lens Builder\module.json`.
+1. Copy the `plugin` folder to `D:\LensPlugins\Lens Builder 3`, so that `module.json` is at `D:\LensPlugins\Lens Builder 3\module.json`.
 2. In Lens Studio, open **Preferences > Plugins** and click **+ Add New Location**.
 3. Select `D:\LensPlugins`, the folder **above** the one with `module.json`.
-4. Tick **Lens Builder** under Installed Plugins and allow file access if asked.
-5. Open **Window > Lens Builder**.
+4. Tick **Lens Builder 3** under Installed Plugins and allow file access if asked.
+5. Open **Window > Lens Builder 3**.
 
 After replacing the plugin files, restart Lens Studio.
 

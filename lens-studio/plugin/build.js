@@ -31,6 +31,12 @@ function describe(config) {
         return `unreadable (${message(e)})`;
     }
 }
+/** Lens Studio hands out a copy of the lens details, so changes must be stored back. */
+function changeDetails(project, change) {
+    const details = project.metaInfo;
+    change(details);
+    project.metaInfo = details;
+}
 const near = (a, b) => a && b && Math.abs(a.x - b.x) < 0.0005 && Math.abs(a.y - b.y) < 0.0005;
 
 const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -99,9 +105,12 @@ async function recordPreview(pluginSystem, photo, files, say, log) {
         import('LensStudio:Preview'),
     ]);
     const methods = [
-        { label: 'method 1', viewport: true, fresh: false },
-        { label: 'method 2', viewport: false, fresh: true },
+        { label: 'method 1', viewport: true, fresh: false, photo: true },
+        { label: 'method 2', viewport: false, fresh: true, photo: true },
+        // Only shows whether recording works at all. Its video is not used in the lens.
+        { label: 'test without your photo', viewport: false, fresh: false, photo: false },
     ];
+    let testWorked = false;
     for (const method of methods) {
         say(`Recording the preview video (${method.label})...`);
         let preview = null;
@@ -113,15 +122,18 @@ async function recordPreview(pluginSystem, photo, files, say, log) {
             preview = new LensPreview(pluginSystem, options);
             const start = preview.config;
             note(`starting settings: ${describe(start)}`);
-            const input = new Input();
-            input.type = StreamType.Multimedia;
-            input.sourcePath = photo;
-            const config = method.fresh || !start ? new Config() : start;
-            if (method.fresh && start && start.device) config.device = start.device;
-            config.input = input;
-            config.cameraView = CameraView.Front;
-            config.upscale = 1280; // the value Lens Studio's own preview panel uses for photos
-            preview.config = config;
+            if (method.photo) {
+                const input = new Input();
+                input.type = StreamType.Multimedia;
+                input.sourcePath = photo;
+                const config = method.fresh || !start ? new Config() : start;
+                if (method.fresh && start && start.device) config.device = start.device;
+                config.input = input;
+                config.cameraView = CameraView.Front;
+                if (method.fresh) config.upscale = 2; // the value in Snap's own example
+                preview.config = config;
+                note(`settings used: ${describe(preview.config)}`);
+            }
             if (method.viewport) preview.setViewport(new Editor.Size(720, 1280));
             preview.muted = true;
             preview.refresh();
@@ -131,18 +143,19 @@ async function recordPreview(pluginSystem, photo, files, say, log) {
             const paused = () => (preview.pauseReason ? ` (paused: ${preview.pauseReason.message})` : '');
             try {
                 const image = await withTimeout(preview.tryScreenshot(6000), 8000, 'no answer');
-                image.save(files.shot);
+                if (method.photo) image.save(files.shot);
                 note(`screenshot ${image.width} x ${image.height}`);
             } catch (e) {
                 note(`screenshot failed: ${message(e)}${paused()}`); // recording may still work
             }
             try {
                 const video = await withTimeout(preview.recordVideo(VIDEO_MS), VIDEO_MS + 20000, 'no answer');
-                video.save(files.video);
+                video.save(method.photo ? files.video : files.test);
                 note('video recorded');
-                return;
+                if (method.photo) return;
+                testWorked = true;
             } catch (e) {
-                note(`video failed: ${message(e)}${paused()}`);
+                note(`video failed: ${message(e)}${paused()}, out of date: ${preview.isOutOfSyncWithProject}`);
             }
         } catch (e) {
             note(`could not start: ${message(e)}`);
@@ -150,7 +163,9 @@ async function recordPreview(pluginSystem, photo, files, say, log) {
             try { if (preview) preview.dispose(); } catch (e) { note(`could not close: ${message(e)}`); }
         }
     }
-    throw new Error('Lens Studio did not record the preview video.');
+    throw new Error(testWorked
+        ? 'Recording works, but not with your preview photo. Try another photo.'
+        : 'Lens Studio did not record the preview video.');
 }
 
 /**
@@ -238,10 +253,12 @@ export async function buildLens({ pluginSystem, model, fs, say }, job) {
     say('Setting the name and icon...');
     const output = join(folder, 'Lens Builder');
     fs.createDir(output, { recursive: true });
-    const files = { icon: join(output, 'icon.png'), video: join(output, 'preview.mp4'), shot: join(output, 'preview.png') };
+    const files = { icon: join(output, 'icon.png'), video: join(output, 'preview.mp4'), shot: join(output, 'preview.png'), test: join(output, 'test without photo.mp4') };
     fs.writeFile(files.icon, encodePng(makeIcon(pixels, sticker.box)));
-    project.metaInfo.lensName = name;
-    project.metaInfo.setIcon(files.icon);
+    changeDetails(project, (details) => {
+        details.lensName = name;
+        details.setIcon(files.icon);
+    });
     project.save();
 
     const log = [];
@@ -254,7 +271,7 @@ export async function buildLens({ pluginSystem, model, fs, say }, job) {
             video = readMp4(fs.readBytes(files.video));
             const wrong = videoProblems(video);
             problems.push(...wrong);
-            if (!wrong.length) project.metaInfo.setVideoPreview(files.video);
+            if (!wrong.length) changeDetails(project, (details) => details.setVideoPreview(files.video));
         }
         say('Saving and checking...');
         project.save();

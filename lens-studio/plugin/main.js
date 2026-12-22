@@ -6,15 +6,15 @@ import { buildLens } from './build.js';
 export class LensBuilderPanel extends PanelPlugin {
     static descriptor() {
         const d = new Descriptor();
-        d.id = 'com.personalaios.lensbuilder';
-        d.name = 'Lens Builder';
+        d.id = 'com.personalaios.lensbuilder3';
+        d.name = 'Lens Builder 3';
         d.description = 'Builds a finished sticker lens from one transparent image.';
         d.dependencies = [Editor.Model.IModel, Ui.IGui];
         d.isUnique = true;
         d.defaultDockState = Ui.DockState.Detached;
         d.defaultSize = new Ui.Size(440, 520);
         d.minimumSize = new Ui.Size(320, 400);
-        d.menuActionHierarchy = ['Window', 'Lens Builder'];
+        d.menuActionHierarchy = ['Window', 'Lens Builder 3'];
         return d;
     }
 
@@ -59,7 +59,7 @@ export class LensBuilderPanel extends PanelPlugin {
         const file = (caption, filter) => () =>
             gui.dialogs.selectFileToOpen({ caption, filter, options: Ui.Dialogs.Options.Usual }, new Editor.Path(''));
 
-        label('Version 2. Open your template lens first, then fill in the four items below.');
+        label('Version 3. Open your template lens first, then fill in the four items below.');
         picker('1. Choose sticker (transparent PNG)', 'sticker', file('Choose the sticker', '*.png'));
         picker('2. Choose preview photo', 'photo', file('Choose the preview photo', '*.png *.jpg *.jpeg'));
         picker('3. Choose where to save', 'folder', () =>
