@@ -23,6 +23,7 @@ export class LensBuilderPanel extends PanelPlugin {
         this.connections = [];
         this.job = { sticker: null, photo: null, folder: null };
         this.busy = false;
+        this.useVideo = null;
         this.lines = [];
     }
 
@@ -58,7 +59,7 @@ export class LensBuilderPanel extends PanelPlugin {
         const file = (caption, filter) => () =>
             gui.dialogs.selectFileToOpen({ caption, filter, options: Ui.Dialogs.Options.Usual }, new Editor.Path(''));
 
-        label('Open your template lens first, then fill in the four items below.');
+        label('Version 2. Open your template lens first, then fill in the four items below.');
         picker('1. Choose sticker (transparent PNG)', 'sticker', file('Choose the sticker', '*.png'));
         picker('2. Choose preview photo', 'photo', file('Choose the preview photo', '*.png *.jpg *.jpeg'));
         picker('3. Choose where to save', 'folder', () =>
@@ -70,6 +71,10 @@ export class LensBuilderPanel extends PanelPlugin {
         const build = new Ui.PushButton(root);
         build.text = 'Build lens';
         layout.addWidget(build);
+        const manual = new Ui.PushButton(root);
+        manual.text = 'Use a video I recorded';
+        manual.visible = false;
+        layout.addWidget(manual);
         const status = label('Ready.');
         layout.addStretch(1);
 
@@ -78,21 +83,36 @@ export class LensBuilderPanel extends PanelPlugin {
             status.text = this.lines.join('\n');
             console.log(`[Lens Builder] ${text}`);
         };
-        this.connections.push(build.onClick.connect(async () => {
+        const run = async (work) => {
             if (this.busy) return;
             this.lines = [];
             this.busy = true;
             build.enabled = false;
+            manual.enabled = false;
             try {
-                const model = /** @type {Editor.Model.IModel} */ (this.pluginSystem.findInterface(Editor.Model.IModel));
-                const result = await buildLens({ pluginSystem: this.pluginSystem, model, fs, say }, { ...this.job, name: name.text });
+                const result = await work();
+                this.useVideo = result.useVideo || this.useVideo;
+                manual.visible = !result.ok;
                 say(result.ok ? 'DONE. All checks passed.' : `NOT READY:\n- ${result.problems.join('\n- ')}`);
+                if (!result.ok && result.log.length) say(`Details:\n${result.log.join('\n')}`);
             } catch (e) {
                 say(`STOPPED: ${e && e.message ? e.message : e}`);
             } finally {
                 this.busy = false;
                 build.enabled = true;
+                manual.enabled = true;
             }
+        };
+        this.connections.push(build.onClick.connect(() => run(() => {
+            const model = /** @type {Editor.Model.IModel} */ (this.pluginSystem.findInterface(Editor.Model.IModel));
+            this.useVideo = null;
+            manual.visible = false;
+            return buildLens({ pluginSystem: this.pluginSystem, model, fs, say }, { ...this.job, name: name.text });
+        })));
+        this.connections.push(manual.onClick.connect(() => {
+            if (this.busy || !this.useVideo) return;
+            const path = file('Choose the video you recorded', '*.mp4')();
+            if (path && !path.isEmpty) run(() => this.useVideo(path));
         }));
         return root;
     }

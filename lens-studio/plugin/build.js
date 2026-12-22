@@ -21,6 +21,16 @@ const samePath = (a, b) => {
     const norm = (p) => p.toString().replace(/\\/g, '/').toLowerCase();
     return norm(a) === norm(b);
 };
+const message = (e) => (e && e.message ? e.message : String(e));
+/** Short text for the log. Never fails, whatever Lens Studio returns. */
+function describe(config) {
+    try {
+        const input = config.input || {};
+        return `camera ${config.cameraView}, upscale ${config.upscale}, input ${input.type} ${input.sourcePath}, device ${JSON.stringify(config.device)}`;
+    } catch (e) {
+        return `unreadable (${message(e)})`;
+    }
+}
 const near = (a, b) => a && b && Math.abs(a.x - b.x) < 0.0005 && Math.abs(a.y - b.y) < 0.0005;
 
 const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -75,47 +85,72 @@ function findStickerComponent(project) {
 
 /**
  * Records the preview using the chosen photo as the camera picture.
+ * Lens Studio can leave a preview call unanswered, so every call has a time limit
+ * and the log says which step was reached.
  * @param {Editor.PluginSystem} pluginSystem
  * @param {Editor.Path} photo
  * @param {Record<string, Editor.Path>} files
+ * @param {(text: string) => void} say
+ * @param {string[]} log
  */
-async function recordPreview(pluginSystem, photo, files) {
-    const [{ LensPreview, LensPreviewOptions }, { Input, StreamType, CameraView }] = await Promise.all([
+async function recordPreview(pluginSystem, photo, files, say, log) {
+    const [{ LensPreview, LensPreviewOptions }, { Config, Input, StreamType, CameraView }] = await Promise.all([
         import('LensStudio:LensPreview'),
         import('LensStudio:Preview'),
     ]);
-    const options = new LensPreviewOptions();
-    options.tag = 'lens-builder';
-    options.autoReload = true;
-    const preview = new LensPreview(pluginSystem, options);
-    try {
-        const input = new Input();
-        input.type = StreamType.Multimedia;
-        input.sourcePath = photo;
-        const config = preview.config;
-        config.input = input;
-        config.cameraView = CameraView.Front;
-        preview.config = config;
-        preview.setViewport(new Editor.Size(720, 1280));
-        preview.muted = true;
-        preview.refresh();
+    const methods = [
+        { label: 'method 1', viewport: true, fresh: false },
+        { label: 'method 2', viewport: false, fresh: true },
+    ];
+    for (const method of methods) {
+        say(`Recording the preview video (${method.label})...`);
+        let preview = null;
+        const note = (text) => log.push(`${method.label}: ${text}`);
+        try {
+            const options = new LensPreviewOptions();
+            options.tag = 'lens-builder';
+            options.autoReload = true;
+            preview = new LensPreview(pluginSystem, options);
+            const start = preview.config;
+            note(`starting settings: ${describe(start)}`);
+            const input = new Input();
+            input.type = StreamType.Multimedia;
+            input.sourcePath = photo;
+            const config = method.fresh || !start ? new Config() : start;
+            if (method.fresh && start && start.device) config.device = start.device;
+            config.input = input;
+            config.cameraView = CameraView.Front;
+            config.upscale = 1280; // the value Lens Studio's own preview panel uses for photos
+            preview.config = config;
+            if (method.viewport) preview.setViewport(new Editor.Size(720, 1280));
+            preview.muted = true;
+            preview.refresh();
+            preview.resume();
+            await wait(3000);
 
-        let image = null;
-        for (let i = 0; i < 20 && !image; i++) {
-            await wait(1000);
-            try { image = await preview.tryScreenshot(3000); } catch (e) { image = null; }
+            const paused = () => (preview.pauseReason ? ` (paused: ${preview.pauseReason.message})` : '');
+            try {
+                const image = await withTimeout(preview.tryScreenshot(6000), 8000, 'no answer');
+                image.save(files.shot);
+                note(`screenshot ${image.width} x ${image.height}`);
+            } catch (e) {
+                note(`screenshot failed: ${message(e)}${paused()}`); // recording may still work
+            }
+            try {
+                const video = await withTimeout(preview.recordVideo(VIDEO_MS), VIDEO_MS + 20000, 'no answer');
+                video.save(files.video);
+                note('video recorded');
+                return;
+            } catch (e) {
+                note(`video failed: ${message(e)}${paused()}`);
+            }
+        } catch (e) {
+            note(`could not start: ${message(e)}`);
+        } finally {
+            try { if (preview) preview.dispose(); } catch (e) { note(`could not close: ${message(e)}`); }
         }
-        if (!image) {
-            const why = preview.pauseReason && preview.pauseReason.message;
-            throw new Error(`The lens preview did not start${why ? `: ${why}` : '.'}`);
-        }
-        await wait(2000); // let the photo and sticker finish loading
-        (await withTimeout(preview.screenshot(), 15000, 'The preview screenshot took too long.')).save(files.shot);
-        const video = await withTimeout(preview.recordVideo(VIDEO_MS), VIDEO_MS + 60000, 'Recording the preview video took too long.');
-        video.save(files.video);
-    } finally {
-        preview.dispose();
     }
+    throw new Error('Lens Studio did not record the preview video.');
 }
 
 /**
@@ -209,25 +244,42 @@ export async function buildLens({ pluginSystem, model, fs, say }, job) {
     project.metaInfo.setIcon(files.icon);
     project.save();
 
-    say('Recording the preview video (about 10 seconds)...');
+    const log = [];
+    const fileName = imported.path.fileName.toString();
+
+    /** Adds the video, saves, and checks the files on disk. */
+    const finish = async (problems) => {
+        let video = null;
+        if (fs.exists(files.video)) {
+            video = readMp4(fs.readBytes(files.video));
+            const wrong = videoProblems(video);
+            problems.push(...wrong);
+            if (!wrong.length) project.metaInfo.setVideoPreview(files.video);
+        }
+        say('Saving and checking...');
+        project.save();
+        await wait(1500);
+        problems.push(...checkSaved(fs, project, { name, before, place, files, fileName }));
+        const report = { ok: problems.length === 0, lens: name, problems, placement: place, visible_box: sticker.box, video, log };
+        fs.writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
+        say(`Saved in: ${folder.toString()}`);
+        return report;
+    };
+
     const problems = [];
-    let video = null;
     try {
-        await recordPreview(pluginSystem, job.photo, files);
-        video = readMp4(fs.readBytes(files.video));
-        problems.push(...videoProblems(video));
-        if (video.width) project.metaInfo.setVideoPreview(files.video);
+        await recordPreview(pluginSystem, job.photo, files, say, log);
     } catch (e) {
-        problems.push(e && e.message ? e.message : String(e));
+        problems.push(message(e));
     }
+    const report = await finish(problems);
 
-    say('Saving and checking...');
-    project.save();
-    await wait(1500);
-    problems.push(...checkSaved(fs, project, { name, before, place, files, fileName: imported.path.fileName.toString() }));
-
-    const report = { ok: problems.length === 0, lens: name, problems, placement: place, visible_box: sticker.box, video };
-    fs.writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
-    say(`Saved in: ${folder.toString()}`);
-    return report;
+    /** Finishes this lens with a video recorded by hand in the Preview panel. */
+    const useVideo = async (/** @type {Editor.Path} */ path) => {
+        if (!samePath(model.project.projectFile, project.projectFile)) throw new Error(`Open "${name}" again first.`);
+        fs.writeFile(files.video, fs.readBytes(path));
+        log.push('video chosen by hand');
+        return finish([]);
+    };
+    return { ...report, useVideo };
 }

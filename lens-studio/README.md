@@ -12,13 +12,15 @@ Written for Lens Studio 5.26 on Windows. It uses only Lens Studio's own plugin f
 4. Tick **Lens Builder** under Installed Plugins and allow file access if asked.
 5. Open **Window > Lens Builder**.
 
-After changing the code, untick and tick the plugin to reload it.
+After replacing the plugin files, restart Lens Studio.
 
 ## Run the test
 
 1. Open a finished sticker lens as the template. It must contain exactly one "Sticker On Screen".
 2. Choose a transparent PNG sticker, a preview photo and a folder to save in, then type a lens name.
 3. Click **Build lens** and wait for **DONE** or **NOT READY**.
+
+If the video cannot be recorded automatically, record 3 to 10 seconds in Lens Studio's own Preview panel, save it, and click **Use a video I recorded** to finish the lens.
 
 The template is never changed. Each lens gets its own new folder, with `report.json`, `preview.png`, `preview.mp4` and `icon.png` inside `Lens Builder`.
 

@@ -29,19 +29,28 @@ export const fakeFs = {
     readDir: (p, o) => nfs.readdirSync(p.s, o).map((f) => new FakePath(f)),
 };
 
-const studio = { videoBytes: null, previewStarts: true };
+// The build waits for a slow editor. Run its timers 200 times faster here.
+const realTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (f, ms) => realTimeout(f, ms / 200);
+
+const studio = { videoBytes: null, hangs: 0, created: 0 };
 globalThis.__fakeStudio = studio;
 const LENS_PREVIEW = `
 const s = globalThis.__fakeStudio;
 export class LensPreviewOptions {}
 export class LensPreview {
-  config = {}; pauseReason = s.previewStarts ? undefined : { message: 'photo missing' };
-  setViewport(v) { s.viewport = v; } refresh() {} dispose() { s.disposed = true; }
-  async tryScreenshot() { if (!s.previewStarts) throw new Error('not ready'); return {}; }
-  async screenshot() { s.input = this.config.input; return { save: (p) => s.write(p, new Uint8Array([1])) }; }
-  async recordVideo(ms) { s.ms = ms; return { save: (p) => s.write(p, s.videoBytes) }; }
+  config = { upscale: 0 }; pauseReason = undefined;
+  constructor() { this.n = ++s.created; }
+  setViewport(v) { s.viewport = v; } refresh() {} resume() {} dispose() { s.disposed = true; }
+  stuck() { return this.n <= s.hangs; }
+  tryScreenshot() { return this.stuck() ? new Promise(() => {}) : Promise.resolve({ width: 720, height: 1280, save: (p) => s.write(p, new Uint8Array([1])) }); }
+  recordVideo(ms) {
+    if (this.stuck()) return new Promise(() => {});
+    s.input = this.config.input; s.upscale = this.config.upscale; s.ms = ms;
+    return Promise.resolve({ save: (p) => s.write(p, s.videoBytes) });
+  }
 }`;
-const PREVIEW = `export class Input {} export const StreamType = { Multimedia: 'Multimedia' }; export const CameraView = { Front: 0 };`;
+const PREVIEW = `export class Config {} export class Input {} export const StreamType = { Multimedia: 'Multimedia' }; export const CameraView = { Front: 0 };`;
 studio.write = (p, d) => nfs.writeFileSync(p.s, d);
 const modules = { 'LensStudio:LensPreview': LENS_PREVIEW, 'LensStudio:Preview': PREVIEW };
 registerHooks({

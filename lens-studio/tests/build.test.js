@@ -14,7 +14,8 @@ function setup(options) {
     writeFileSync(join(dir, 'photo.jpg'), 'photo');
     const s = openTemplate(dir, options);
     s.studio.videoBytes = mp4(720, 1280, 5);
-    s.studio.previewStarts = true;
+    s.studio.hangs = 0;
+    s.studio.created = 0;
     const P = (f) => new Editor.Path(join(dir, f));
     const job = { sticker: P('sticker.png'), photo: P('photo.jpg'), folder: new Editor.Path(dir), name: 'Sad Cat' };
     return { ...s, dir, job, run: (j = job) => buildLens({ pluginSystem: {}, model: s.model, fs: fakeFs, say: () => {} }, j) };
@@ -29,6 +30,7 @@ test('builds a complete lens and leaves the template alone', async () => {
     assert.match(readFileSync(join(t.dir, 'Sad Cat/Sad Cat.esproj'), 'utf8'), /lensName: Sad Cat/);
     assert.equal(t.studio.input.sourcePath, t.job.photo);
     assert.deepEqual([t.studio.viewport.x, t.studio.viewport.y, t.studio.ms], [720, 1280, 5000]);
+    assert.equal(t.studio.upscale, 1280);
     assert.ok(t.studio.disposed);
     assert.deepEqual(t.model.log, ['removed old.png']);
 
@@ -41,6 +43,25 @@ test('opens the copy itself when saving does not switch to it', async () => {
     const t = setup({ saveAsSwitches: false });
     assert.deepEqual((await t.run()).problems, []);
     assert.equal(t.model.log[0], 'opened copy');
+});
+
+test('tries the second method when the first gets no answer', async () => {
+    const t = setup();
+    t.studio.hangs = 1;
+    const r = await t.run();
+    assert.deepEqual(r.problems, []);
+    assert.match(r.log.join(), /method 1: video failed: no answer.*method 2: video recorded/);
+});
+
+test('a preview that never answers ends with a report, and a hand-made video finishes the lens', async () => {
+    const t = setup();
+    t.studio.hangs = 99;
+    const r = await t.run();
+    assert.equal(r.ok, false);
+    assert.match(r.problems.join(), /did not record the preview video/);
+    const own = join(t.dir, 'mine.mp4');
+    writeFileSync(own, mp4(720, 1280, 5));
+    assert.deepEqual((await r.useVideo(new Editor.Path(own))).problems, []);
 });
 
 test('a small preview video is reported, not hidden', async () => {
