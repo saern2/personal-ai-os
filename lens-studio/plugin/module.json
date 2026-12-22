@@ -1,0 +1,5 @@
+{
+  "name": "Lens Builder",
+  "main": "main.js",
+  "permissions": ["filesystem"]
+}

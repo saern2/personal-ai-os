@@ -1,0 +1,6 @@
+{
+  "name": "lens-builder",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/lib.test.js tests/build.test.js" }
+}
